@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    { "type": "Feature", "properties": { "ad": "Ayasofya" }, "geometry": { "type": "Point", "coordinates": [28.9801, 41.0086] } },
+    { "type": "Feature", "properties": { "ad": "Sultanahmet Camii" }, "geometry": { "type": "Point", "coordinates": [28.9768, 41.0054] } },
+    { "type": "Feature", "properties": { "ad": "Galata Kulesi" }, "geometry": { "type": "Point", "coordinates": [28.9741, 41.0256] } },
+    { "type": "Feature", "properties": { "ad": "Ayasofya - Sultanahmet yürüyüşü (örnek çizgi)" },
+      "geometry": { "type": "LineString", "coordinates": [[28.9801, 41.0086], [28.9790, 41.0072], [28.9775, 41.0062], [28.9768, 41.0054]] } }
+  ]
+}

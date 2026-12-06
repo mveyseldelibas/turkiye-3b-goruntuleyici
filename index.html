@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Türkiye 3B Görüntüleyici</title>
+<style>
+  :root { --bg: #cfdceb; --panel: rgba(255,255,255,.92); --ink: #1d2733; --muted: #5b6673; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #sahne { position: fixed; inset: 0; }
+  #panel { position: fixed; top: 10px; left: 10px; background: var(--panel); padding: 10px 12px; border-radius: 10px;
+           box-shadow: 0 2px 10px rgba(0,0,0,.15); max-width: min(360px, calc(100vw - 44px)); }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #panelDar { border: 0; background: none; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 2px; color: var(--muted); }
+  #panel.dar > :not(h1) { display: none; }
+  select, button { font: inherit; margin: 2px 4px 2px 0; }
+  #bilgi { color: var(--muted); margin-top: 6px; }
+  #katman { border: 1px solid #d5dbe2; border-radius: 8px; margin: 8px 0 0; padding: 4px 8px 6px; }
+  #katman legend { font-weight: 600; padding: 0 4px; }
+  #katman label { display: block; margin: 2px 0; }
+  #katman .yakinda { color: var(--muted); }
+  #katman .alt { margin: 2px 0 4px 18px; font-size: 12px; }
+  #katman .alt small { display: block; color: var(--muted); margin-top: 2px; }
+  #katman .lejant i { display: inline-block; width: 12px; height: 8px; margin: 0 2px 0 6px; border-radius: 2px; }
+  #trSaat { width: 120px; vertical-align: middle; }
+  #nav { margin: 4px 0 2px 18px; }
+  #nav .tercih label { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
+  #nav .tercih input { width: 110px; }
+  #navSonuc { color: var(--ink); margin-top: 4px; font-size: 12px; }
+  #nav .ai input { width: calc(100% - 8px); margin: 2px 0; }
+  #navAnlasilan { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+  #kutu { position: fixed; right: 10px; top: 10px; width: min(330px, calc(100vw - 44px)); background: var(--panel); padding: 10px 12px;
+          border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  #kutu #kUyari { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  #kutu button { margin-top: 8px; }
+  #bimKatman { position: fixed; inset: 4vh 4vw; background: #fff; border-radius: 12px; box-shadow: 0 6px 30px rgba(0,0,0,.35); overflow: hidden; }
+  #bimKatman iframe { width: 100%; height: 100%; border: 0; }
+  #bimKapat { position: absolute; right: 10px; top: 10px; z-index: 2; }
+  #canliNot { position: fixed; left: 50%; transform: translateX(-50%); bottom: 78px; background: #fff7d6; color: #5a4300; border: 1px solid #e6c65a;
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; max-width: min(560px, calc(100vw - 32px)); }
+  #atif { position: fixed; right: 8px; bottom: 6px; max-width: 70vw; font-size: 11px; color: #33404d;
+          background: rgba(255,255,255,.75); padding: 3px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div id="sahne"></div>
+<div id="panel">
+  <h1>Türkiye 3B Görüntüleyici <button id="panelDar" title="Paneli daralt / genişlet" aria-label="Paneli daralt">▾</button></h1>
+  <select id="il"></select><button id="merkez">En yoğun karo</button>
+  <div id="bilgi">yükleniyor…</div>
+  <label id="saatK">Işık: <select id="saat"><option value="ogle">Öğle</option><option value="ikindi" selected>İkindi</option>
+    <option value="batim">Gün batımı</option><option value="gece">Gece</option></select> <small>(temsilî)</small></label>
+  <fieldset id="katman"><legend>Katmanlar</legend>
+    <label><input type="checkbox" data-k="gercek" checked> Gerçekçi görünüm (doku, gökyüzü ışığı, gölge)</label>
+    <label><input type="checkbox" data-k="bina" checked> Binalar</label>
+    <label><input type="checkbox" data-k="arazi" checked> Arazi ve su</label>
+    <label><input type="checkbox" data-k="agac" checked> Ağaçlar (1 m kanopi modelinden; tür doğrulanmamış)</label>
+    <label><input type="checkbox" data-k="yol5" checked> Yollar (gerçek: genişlik, kaldırım, yaya, meydan)</label>
+    <label><input type="checkbox" data-k="yol4"> Yollar (eski şerit)</label>
+    <label><input type="checkbox" data-k="onemli" checked> Önemli yapılar (iğneye tıkla: detay, BIM)</label>
+    <label><input type="checkbox" data-k="nav"> Navigasyon</label>
+    <div id="nav" hidden>
+      <div class="ai"><input id="navIstek" placeholder="Nasıl bir yol? ör. akşam yürüyeceğim, yokuş olmasın" />
+        <button id="navAnla">Yapay zekâ ile anla</button><div id="navAnlasilan"></div></div>
+      <select id="navMod"><option value="yaya">Yaya</option><option value="arac">Araç</option></select>
+      <button id="navBas">Başlangıç seç</button><button id="navSon">Varış seç</button>
+      <div class="tercih"><label>Yokuştan kaçın <input type="range" id="wEgim" min="0" max="1" step="0.1" value="0.3"></label>
+        <label>Ana yoldan uzak dur <input type="range" id="wAna" min="0" max="1" step="0.1" value="0"></label>
+        <label>Merdivenden kaçın <input type="range" id="wMer" min="0" max="1" step="0.1" value="0.2"></label>
+        <label>Aydınlatmalı yol <input type="range" id="wIsik" min="0" max="1" step="0.1" value="0"></label>
+        <label>Toprak yoldan kaçın <input type="range" id="wTop" min="0" max="1" step="0.1" value="0.3"></label></div>
+      <button id="navBul">Rota bul</button> <span id="navDurum"></span>
+      <div id="navSonuc"></div>
+    </div>
+    <label><input type="checkbox" data-k="canli"> Araç ve yaya (temsilî canlandırma)</label>
+    <label style="margin-left:18px"><input type="checkbox" data-k="arac3b"> Ayrıntılı araç ve yaya modelleri (TR-Araç-3B seti)</label>
+    <label id="trafikL"><input type="checkbox" data-k="trafik"> Trafik yoğunluğu (İBB ölçümü, yalnız İstanbul)</label>
+    <div id="trafikK" class="alt" hidden>
+      <select id="trGun"><option value="s">Şimdi (canlı indeksle tahmin)</option><option value="0">Hafta içi</option><option value="1">Cumartesi</option><option value="2">Pazar</option></select>
+      <input type="range" id="trSaat" min="0" max="23" value="18"> <b id="trSaatY">18:00</b>
+      <div class="lejant"><i style="background:#2eb345"></i>akıcı <i style="background:#fbcc26"></i>orta <i style="background:#f7801a"></i>yoğun <i style="background:#db1f1a"></i>çok yoğun <i style="background:#8c8c8c"></i>veri yok</div>
+      <small id="trCanli"></small>
+      <small>İBB Açık Veri, saatlik ortalama hız (Eki–Kas 2024, Oca 2025; bayramlar hariç). ~1 km hücre: hücredeki ana yollar aynı renk.</small>
+    </div>
+    <label id="olayL"><input type="checkbox" data-k="olay"> Trafik olayları: kaza, arıza, yol çalışması (İBB kayıtları, yalnız İstanbul)</label>
+    <div id="olayK" class="alt" hidden>
+      <label><input type="checkbox" id="olayN" checked> Son 30 günün olayları</label> <label><input type="checkbox" id="olayKara" checked> Kaza kara noktaları</label>
+      <div class="lejant"><i style="background:#e53935"></i>kaza <i style="background:#fb8c00"></i>arıza <i style="background:#fdd835"></i>yol çalışması <i style="background:#8e24aa"></i>kapama/etkinlik <i style="background:#1e88e5"></i>yoğunluk/hava</div>
+      <small id="olayBilgi"></small>
+      <small>Kara nokta: 2024'ten bu yana ~150 m içinde en az 8 kaza bildirimi. Sayımdır, risk oranı değil: trafiği yoğun yolda daha çok kaza bildirilir. İğneye tıkla: ayrıntı.</small>
+    </div>
+  </fieldset>
+</div>
+<div id="kutu" hidden><a href="#" id="kutuKapat" style="float:right">✕</a><b id="kAd"></b><div id="kBilgi"></div>
+  <button id="bimAc">BIM'i göster</button><div id="kUyari"></div></div>
+<div id="bimKatman" hidden><button id="bimKapat">✕ Kapat</button><iframe id="bimCerceve" title="Türetilmiş BIM"></iframe></div>
+<div id="canliNot" hidden>Araçlar ve yayalar <b>temsilîdir</b>: OSM yol ağında kurala uyan rastgele hareket. Gerçek trafik ya da gerçek kişi sayısı değildir.</div>
+<div id="atif">Bina tabanları: Microsoft Global ML Building Footprints ve © OpenStreetMap katkıcıları (ODbL). Yollar: OSM. Arazi: Copernicus DEM GLO-30.
+  Yüksekliklerin çoğu model tahminidir. <a href="https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari" target="_blank" rel="noopener">Veri</a></div>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+               "three/examples/jsm/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+               "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.35.3/build/index.js",
+               "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { sahneGercekci, yolGercekci, binaGercekci, GUNES } from "./src/gercekci.js";
+import { aracModelleri, yayaModeli, TEN, GIYSI } from "./src/arac.js";
+import * as YK from "./src/yukseklik.js";
+import { dogaYukle, TUR } from "./src/doga.js";
+import { trafikKur } from "./src/trafik.js";
+import { olayKur } from "./src/olay.js";
+import { KOK, ILLER, ilAd, ilBul, CANLI_INDEKS, IBB_CANLI } from "./src/ayarlar.js";
+import { katalog, var_, karoListesi, karoDizini, karoAl, lonlatKaro, onemliYapilar } from "./src/veri.js";
+import { katmanlariKur } from "./src/katman.js";
+const ARAC_YUZ = new Set(["y_ana", "y_ara", "y_toprak"]), YAYA_YUZ = new Set(["y_ana", "y_ara", "y_toprak", "y_kaldirim", "y_yaya", "y_merdiven", "y_meydan"]), ZEM_YUZ = new Set(["zemin"]);
+
+const Q = new URLSearchParams(location.search);
+{ const p = document.getElementById("panel"), b = document.getElementById("panelDar");
+  const dar = v => { p.classList.toggle("dar", v); b.textContent = v ? "▸" : "▾"; };
+  dar(Q.get("panel") === "0" || innerWidth < 600); b.onclick = () => dar(!p.classList.contains("dar")); }
+// Veri: src/ayarlar.js (adresler) ve src/veri.js (Space dosyaları + il ZIP'inden HTTP Range). Depoda veri yok.
+const V_EK = Q.get("v") ? "?v=" + Q.get("v") : "";
+const KATALOG = await katalog();
+const sec = document.getElementById("il");
+for (const s of ILLER) { const o = document.createElement("option"); o.value = s; o.textContent = `${s.slice(0, 2)} ${ilAd(s)}`; sec.appendChild(o); }
+const IL = ilBul(Q.get("il")) || "34_Istanbul";
+sec.value = IL; sec.onchange = () => { location.search = `?il=${sec.value}`; };
+document.getElementById("bilgi").textContent = `${ilAd(IL)}: karo listesi okunuyor…`;
+const IDX = await karoDizini(IL).catch(e => { document.getElementById("bilgi").textContent = `${ilAd(IL)}: karo listesi okunamadı (${e.message})`; throw e; });
+const T = new Map(IDX.t.map(t => [t[0] + "_" + t[1], t]));
+// en yoğun karo: ZIP dizinindeki GLB boyu (yoksa Space dizinindeki bina sayısı)
+const yogunluk = t => t[6] ?? t[5] ?? 0, enYogun = IDX.t.reduce((a, b) => (yogunluk(b) > yogunluk(a) ? b : a));
+let M0 = enYogun;
+if (Q.get("x")) M0 = T.get(Q.get("x") + "_" + Q.get("y")) || enYogun;
+else if (Q.get("lon")) { const [x, y] = lonlatKaro(+Q.get("lon"), +Q.get("lat")); let en = 1e18;
+  for (const t of IDX.t) { const d = (t[0] - x) ** 2 + (t[1] - y) ** 2; if (d < en) { en = d; M0 = t; } } }
+document.getElementById("merkez").onclick = () => { location.search = `?il=${IL}&x=${enYogun[0]}&y=${enYogun[1]}`; };
+const yukleyici = new GLTFLoader();
+// GLB'yi baytlardan aç; karonun yüksekliği (ve bina sayısı) GLB'nin sahne ekstralarında
+const karoAc = (t, ok, hata) => karoAl(IL, t, V_EK).then(b => yukleyici.parse(b, "", g => {
+  const u = g.scene.userData || {}; if (t[4] == null) t[4] = u.origin_elev_m ?? 0; if (t[5] == null) t[5] = u.buildings ?? 0; ok(g); }, hata)).catch(hata);
+// ZIP dizininde kot yok: merkez karo önce açılır, onun kotu sahnenin sıfırı olur
+if (M0[4] == null) await new Promise(ok => karoAc(M0, ok, ok));
+
+const R = 6378137, kx = Math.PI / 180 * R * Math.cos(M0[3] * Math.PI / 180), ky = Math.PI / 180 * R;
+const yer = t => new THREE.Vector3((t[2] - M0[2]) * kx, t[4] - M0[4], -(t[3] - M0[3]) * ky);
+
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight);
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+document.getElementById("sahne").appendChild(r.domElement);
+const sahne = new THREE.Scene(); sahne.background = new THREE.Color(0xcfdceb); sahne.fog = new THREE.Fog(0xcfdceb, 1200, 3200);
+const kamera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 8000);
+kamera.position.set(-380, 330, 420);
+const kontrol = new OrbitControls(kamera, r.domElement); kontrol.maxPolarAngle = 1.48; kontrol.target.set(0, 0, 0); kontrol.update();
+sahne.add(new THREE.HemisphereLight(0xe8f0ff, 0x8a8170, 1.1));
+const gunes = new THREE.DirectionalLight(0xfff1dc, 2.4); gunes.castShadow = true; gunes.shadow.mapSize.set(4096, 4096);
+Object.assign(gunes.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 10, far: 3000 }); gunes.shadow.bias = -0.0005;
+sahne.add(gunes, gunes.target);
+const GERCEK = Q.get("gercek") !== "0";
+document.querySelector('#katman input[data-k="gercek"]').checked = GERCEK;
+const comp = GERCEK ? sahneGercekci(r, sahne, kamera, gunes) : null;
+{ const sec = document.getElementById("saat"); if (Q.get("saat")) sec.value = Q.get("saat");
+  sec.onchange = () => { if (r.saatAyarla) r.saatAyarla(sec.value); guncelle(); };
+  if (!GERCEK) document.getElementById("saatK").hidden = true; }
+
+const yuklu = new Map(), bekleyen = new Set();
+const YARICAP = 1500;
+// Katmanlar: bina karosundaki primitifler malzeme adina gore; gercek yollar ayri GLB (Space: veri/yollar*/<il>/)
+const KAT = Object.fromEntries([...document.querySelectorAll("#katman input[data-k]")].map(i => [i.dataset.k, i.checked]));
+// Bu ilde dosyası olmayan katman: kutu kapanır ve pasifleşir; varsa yerine geçen katman açılır
+function katmanYok(k, yerine) {
+  const i = document.querySelector(`#katman input[data-k="${k}"]`); if (!i) return;
+  i.checked = false; i.disabled = true; KAT[k] = false; const l = i.closest("label"); l.classList.add("yakinda");
+  if (!l.querySelector(".yok")) l.insertAdjacentHTML("beforeend", ' <small class="yok">(bu ilde veri yok)</small>');
+  if (yerine) { const j = document.querySelector(`#katman input[data-k="${yerine}"]`); j.checked = true; KAT[yerine] = true; }
+}
+const AGAC_VAR = await var_("agac", IL), AG_VAR = await var_("ag", IL);
+if (!AGAC_VAR) katmanYok("agac");
+if (!AG_VAR) { katmanYok("nav"); katmanYok("canli"); katmanYok("arac3b"); }
+const grup = ad => ad.startsWith("cephe_") || ad.startsWith("cati_") || ad === "enkaz" || ad.startsWith("simge_") ? "bina"
+  : ad === "zemin" || ad === "su" ? "arazi" : ad === "yol" || ad === "ana_yol" ? "yol4" : "bina";
+// gerçek yol dosyası olmayan karoda (yol5Yok) karonun kendi yol şeridi gösterilir
+function gorunur(sc) { sc.traverse(o => { if (o.isMesh && o.material) { const g = grup(o.material.name || "");
+  o.visible = !!KAT[g] || (g === "yol4" && !!KAT.yol5 && !!sc.userData.yol5Yok); } }); }
+// Ek katman dosyaları (gerçek yol, ağaç) her karoda yok: Space'in dosya listesinden bakılır (liste yoksa denenir)
+const ekDosyaVar = (t, liste) => !liste || liste.has(`${t[0]}_${t[1]}`);
+function yol5Yok(k, t) { yolYuklu.set(k, { g: null, t }); const v = yuklu.get(k); if (v) { v.g.userData.yol5Yok = true; gorunur(v.g); } }
+const yolYuklu = new Map(), yolBekleyen = new Set();
+// Yollar zemine 5 cm yakin: derinlik kaydirma olmadan zeminle cakisip kopuk/lekeli gorunuyor. Ilk uretimin koyu
+// renkleri de burada acilir.
+const YOL_RENK = { y_ana: 0x7d8085, y_ara: 0x96989c, y_toprak: 0xb39f7a, y_cizgi: 0xffffff, y_kaldirim: 0xd9d4c9, y_yaya: 0xe0d6c0, y_merdiven: 0xcfc5b3, y_meydan: 0xe3dac6 };
+function yolMalzeme(o) {
+  if (GERCEK && yolGercekci(o)) return;
+  o.receiveShadow = true;
+  const m = o.material; if (!m || m.userData.yolAyar) return;
+  m.userData.yolAyar = true; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4;
+  if (YOL_RENK[m.name] !== undefined) m.color.setHex(YOL_RENK[m.name]);
+  m.roughness = 0.95; m.metalness = 0; m.needsUpdate = true;
+}
+// Ayrintili yollar (v6: serit, kaldirim, gecit, isik, durak) uretilmis iller; karo yoksa v5'e duser
+const YOL6 = await var_("yollar6", IL), YOL5 = await var_("yollar", IL);
+const YOL_KARO = { yollar6: YOL6 ? await karoListesi("veri/yollar6", IL) : new Set(), yollar: YOL5 ? await karoListesi("veri/yollar", IL) : new Set() };
+const AGAC_KARO = AGAC_VAR ? await karoListesi("agac", IL) : new Set();
+if (KATALOG && !YOL5 && !YOL6) katmanYok("yol5", "yol4");
+function yolYukle(k, t, klasor) {
+  if (!KAT.yol5 || (!klasor && (yolYuklu.has(k) || yolBekleyen.has(k)))) return;
+  klasor = klasor || (YOL6 && ekDosyaVar(t, YOL_KARO.yollar6) ? "yollar6" : "yollar");
+  if (!ekDosyaVar(t, YOL_KARO[klasor])) return yol5Yok(k, t);
+  yolBekleyen.add(k);
+  const ad = `${klasor}/${IL}/15_${t[0]}_${t[1]}.glb`;
+  yukleyici.load(`${KOK}/veri/${ad}${V_EK}`, g => {
+    g.scene.position.copy(yer(t)); g.scene.traverse(o => { if (o.isMesh) yolMalzeme(o); });
+    sahne.add(g.scene); yolYuklu.set(k, { g: g.scene, t }); yolBekleyen.delete(k); YK.ekle("yolA", k, g.scene, ARAC_YUZ); YK.ekle("yolY", k, g.scene, YAYA_YUZ); },
+    () => { yolBekleyen.delete(k); if (klasor === "yollar6" && YOL5 && ekDosyaVar(t, YOL_KARO.yollar)) yolYukle(k, t, "yollar"); else yol5Yok(k, t); });
+}
+// Önemli yapılar: iğne (türüne göre renk), tıklayınca bilgi kutusu ve türetilmiş BIM (bim.html)
+let ONEMLI = { yapilar: [] }, onemliIstendi = false;
+function onemliYukle() { if (onemliIstendi) return; onemliIstendi = true;
+  onemliYapilar(IL).then(o => { ONEMLI = o; window.ONEMLI = o; igneGuncelle();
+    if (!o.yapilar.length) katmanYok("onemli"); }).catch(e => { console.warn("önemli yapılar", e); katmanYok("onemli"); }); }
+const TUR_RENK = { ibadet: 0x2e8b57, egitim: 0x2f6fd0, saglik: 0xd23c3c, ulasim: 0x8a4fc4, spor: 0x1d9aa0, kamu: 0xe08a1e };
+const TUR_AD = { ibadet: "ibadet", egitim: "eğitim", saglik: "sağlık", ulasim: "ulaşım", spor: "spor", kamu: "kamu" };
+const KK_AD = { cami_kural: "cami kuralı: tek yüksek ibadet hacmi, 2 kat eşdeğeri (tahmin)", osm: "OpenStreetMap etiketi", model: "uydu modeli (tahmin)", eksi1: "uydu modeli − 1 kat (tahmin)", tip: "bina tipi ortancası", foto: "sokak fotoğrafından sayıldı" };
+const igneler = new THREE.Group(); sahne.add(igneler);
+const igneGeo = new THREE.ConeGeometry(2.2, 7, 10).rotateX(Math.PI), igneMat = {};
+const ignePos = y => new THREE.Vector3((y.lon - M0[2]) * kx, y.taban + y.h + 6 - M0[4], -(y.lat - M0[3]) * ky);
+function igneGuncelle() {
+  igneler.clear(); if (!KAT.onemli) return; onemliYukle();
+  const h = kontrol.target;
+  for (const y of ONEMLI.yapilar) { const p = ignePos(y); if (Math.hypot(p.x - h.x, p.z - h.z) > YARICAP) continue;
+    const m = igneMat[y.tur] ??= new THREE.MeshStandardMaterial({ color: TUR_RENK[y.tur] ?? 0xe08a1e, emissive: TUR_RENK[y.tur] ?? 0xe08a1e, emissiveIntensity: 0.35 });
+    const o = new THREE.Mesh(igneGeo, m); o.position.copy(p); o.userData.y = y; igneler.add(o); } }
+function kutuAc(y) {
+  document.getElementById("kAd").textContent = y.ad;
+  document.getElementById("kBilgi").innerHTML = `${TUR_AD[y.tur] ?? y.tur}${y.osm_building ? ` (OSM: ${y.osm_building})` : ""}<br>` +
+    `${y.kat} kat · ${y.h} m · taban ${y.alan.toLocaleString("tr")} m²<br><small>Kat kaynağı: ${KK_AD[y.kk] ?? y.kk}</small>`;
+  document.getElementById("kUyari").textContent = ONEMLI.uyari;
+  document.getElementById("bimAc").onclick = () => { document.getElementById("bimCerceve").src = `bim.html?il=${IL}&bid=${encodeURIComponent(y.bid)}${Q.get("kok") ? "&kok=" + encodeURIComponent(Q.get("kok")) : ""}`; document.getElementById("bimKatman").hidden = false; };
+  document.getElementById("bimAc").style.display = ""; document.getElementById("kutu").hidden = false; }
+document.getElementById("kutuKapat").onclick = e => { e.preventDefault(); document.getElementById("kutu").hidden = true; };
+document.getElementById("bimKapat").onclick = () => { document.getElementById("bimKatman").hidden = true; document.getElementById("bimCerceve").src = "about:blank"; };
+const isin = new THREE.Raycaster(), fare = new THREE.Vector2(); let basla = null;
+r.domElement.addEventListener("pointerdown", e => { basla = [e.clientX, e.clientY]; });
+r.domElement.addEventListener("pointerup", e => {
+  if (!basla || Math.hypot(e.clientX - basla[0], e.clientY - basla[1]) > 5) return;
+  fare.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); isin.setFromCamera(fare, kamera);
+  if (secim) { const zm = [...yuklu.values()].map(v => v.g); const v = isin.intersectObjects(zm, true)[0];
+    if (v) { isaret(secim, v.point, secim === "bas" ? 0x18a558 : 0xd23c3c); document.getElementById("navDurum").textContent = secim === "bas" ? "başlangıç seçildi" : "varış seçildi"; secim = null; }
+    return; }
+  const v = isin.intersectObjects(igneler.children, false)[0]; if (v) { kutuAc(v.object.userData.y); return; }
+  if (OLY && KAT.olay) { const o = OLY.sec(e.clientX, e.clientY, kamera, innerWidth, innerHeight); if (o) olayKutu(o); } });
+window.kutuAc = kutuAc; window.ONEMLI = ONEMLI;
+// Navigasyon: ag/<il>.bin (OSM yol agi), rota.js (Web Worker, A*), haritaya tikla: baslangic / varis
+const navGrup = new THREE.Group(); sahne.add(navGrup);
+let isci = null, navHazir = false, secim = null; const navNok = {};
+const dunya2ll = p => [M0[2] + p.x / kx, M0[3] - p.z / ky];
+const ll2dunya = (lon, lat, z) => new THREE.Vector3((lon - M0[2]) * kx, z - M0[4], -(lat - M0[3]) * ky);
+function navAc() {
+  document.getElementById("nav").hidden = !KAT.nav; navGrup.visible = !!KAT.nav;
+  if (!KAT.nav || isci) return;
+  isci = new Worker("src/rota.js"); document.getElementById("navDurum").textContent = "yol ağı yükleniyor…";
+  isci.onmessage = e => { const m = e.data;
+    if (m.tip === "hazir") { navHazir = true; document.getElementById("navDurum").textContent = `ağ hazır (${m.dugum.toLocaleString("tr")} düğüm)`; }
+    if (m.tip === "rota") rotaCiz(m); };
+  isci.onerror = () => { document.getElementById("navDurum").textContent = "bu il için yol ağı yok"; };
+  isci.postMessage({ tip: "yukle", url: `${KOK}/ag/${IL}` }); }
+function isaret(ad, p, renk) {
+  if (navNok[ad]?.m) navGrup.remove(navNok[ad].m);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshStandardMaterial({ color: renk, emissive: renk, emissiveIntensity: 0.5 }));
+  m.position.copy(p).add(new THREE.Vector3(0, 4, 0)); navGrup.add(m); navNok[ad] = { m, ll: dunya2ll(p) }; }
+document.getElementById("navBas").onclick = () => { secim = "bas"; document.getElementById("navDurum").textContent = "haritada başlangıca tıkla"; };
+document.getElementById("navSon").onclick = () => { secim = "son"; document.getElementById("navDurum").textContent = "haritada varışa tıkla"; };
+function tercih() { const v = id => +document.getElementById(id).value;
+  return { egim: v("wEgim"), anayol: v("wAna"), merdiven: v("wMer"), isik: v("wIsik"), toprak: v("wTop") }; }
+window.navTercihAyarla = t => { const m = { egim: "wEgim", anayol: "wAna", merdiven: "wMer", isik: "wIsik", toprak: "wTop" };
+  for (const [k, v] of Object.entries(t)) if (m[k]) document.getElementById(m[k]).value = v; };
+document.getElementById("navBul").onclick = () => {
+  if (!navHazir) return; if (!navNok.bas || !navNok.son) { document.getElementById("navDurum").textContent = "önce iki nokta seç"; return; }
+  document.getElementById("navDurum").textContent = "hesaplanıyor…";
+  isci.postMessage({ tip: "rota", bas: navNok.bas.ll, son: navNok.son.ll, mod: document.getElementById("navMod").value, w: tercih() }); };
+function rotaCiz(m) {
+  for (const o of [...navGrup.children]) if (o.userData.rota) navGrup.remove(o);
+  if (m.hata) { document.getElementById("navDurum").textContent = m.hata; return; }
+  const p = m.pts.map(([lon, lat, z]) => ll2dunya(lon, lat, z + 2.2));
+  const egri = new THREE.CatmullRomCurve3(p, false, "centripetal", 0);
+  const o = new THREE.Mesh(new THREE.TubeGeometry(egri, Math.min(4000, p.length * 3), 1.6, 6, false),
+    new THREE.MeshStandardMaterial({ color: 0x1565ff, emissive: 0x1565ff, emissiveIntensity: 0.45 }));
+  o.userData.rota = true; navGrup.add(o);
+  const dk = Math.round(m.sure / 60);
+  document.getElementById("navDurum").textContent = "";
+  document.getElementById("navSonuc").innerHTML = `${(m.uzunluk / 1000).toLocaleString("tr", { maximumFractionDigits: 2 })} km · ~${dk} dk (tercihlerle)` +
+    ` · ↑${Math.round(m.cikis)} m ↓${Math.round(m.inis)} m · ana yol %${Math.round(m.anayolPay * 100)}${m.merdiven ? ` · ${m.merdiven} merdiven` : ""}`; }
+// Yapay zekâ navigasyon: Türkçe istek -> kip + tercih sürgüleri (TR-Rota-Tercih; çok dilli MiniLM + parça başına doğrusal kafa)
+let gomucu = null, KAFA = null;
+const parcala = t => t.toLowerCase().replace(/[?.:;]/g, ",").split(/,| ve | ama | fakat /).map(s => s.trim()).filter(Boolean);
+const carp = (e, W, b) => W[0].map((_, j) => e.reduce((s, x, i) => s + x * W[i][j], 0) + (Array.isArray(b) ? b[j] : b));
+const BOY_AD = { egim: "yokuştan kaçın", anayol: "ana yoldan uzak", merdiven: "merdivenden kaçın", isik: "aydınlatmalı yol", toprak: "toprak yoldan kaçın" };
+async function istekAnla(metin) {
+  const d = document.getElementById("navAnlasilan");
+  if (!gomucu) { d.textContent = "dil modeli ilk kez yükleniyor (~120 MB, bir kez)…";
+    const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2");
+    KAFA = await fetch(`${KOK}/tercih_parca.json`).then(r => r.json());
+    gomucu = await pipeline("feature-extraction", KAFA.tarayici_modeli, { dtype: "q8" }); }
+  const ps = parcala(metin); if (!ps.length) return;
+  const E = (await gomucu(ps, { pooling: "mean", normalize: true })).tolist();
+  const ks = E.map(e => carp(e, KAFA.kip_soz.W.map(x => [x]), KAFA.kip_soz.b)[0]);
+  const kv = E.map(e => carp(e, KAFA.kip_arac.W.map(x => [x]), KAFA.kip_arac.b)[0]);
+  const j = ks.indexOf(Math.max(...ks)); const kip = ks[j] > KAFA.esik.kip_soz && kv[j] > KAFA.esik.kip_arac ? "arac" : "yaya";
+  const w = { ...KAFA.varsayilan[kip] }, neden = [];
+  const sm = E.map(e => carp(e, KAFA.soz.W, KAFA.soz.b)), dv = E.map(e => carp(e, KAFA.deger.W, KAFA.deger.b));
+  KAFA.boyutlar.forEach((b, i) => { let q = 0; sm.forEach((s, k) => { if (s[i] > sm[q][i]) q = k; });
+    if (sm[q][i] > KAFA.esik.soz) { w[b] = Math.min(1, Math.max(0, dv[q][i])); neden.push(`${BOY_AD[b]} ${w[b].toFixed(1)} («${ps[q]}»)`); } });
+  document.getElementById("navMod").value = kip; navTercihAyarla(w);
+  d.textContent = `Anladığım: ${kip === "arac" ? "araç" : "yaya"}${neden.length ? "; " + neden.join("; ") : "; özel tercih yok"}. Sürgülerden düzeltebilirsin.`;
+  return { kip, w };
+}
+document.getElementById("navAnla").onclick = () => istekAnla(document.getElementById("navIstek").value);
+window.istekAnla = istekAnla;
+window.navNok = navNok;
+window.navIsaret = (ad, lon, lat) => { const p = ll2dunya(lon, lat, 0); const rc = new THREE.Raycaster(new THREE.Vector3(p.x, 4000, p.z), new THREE.Vector3(0, -1, 0));
+  const v = rc.intersectObjects([...yuklu.values()].map(v => v.g), true)[0]; isaret(ad, v ? v.point : p, ad === "bas" ? 0x18a558 : 0xd23c3c); };
+window.navBul = () => document.getElementById("navBul").click(); window.navAcik = () => navHazir;
+document.querySelectorAll("#katman input[data-k]").forEach(i => i.onchange = () => {
+  if (i.dataset.k === "gercek") { const q = new URLSearchParams(location.search); q.set("gercek", i.checked ? "1" : "0"); location.search = q.toString(); return; }
+  KAT[i.dataset.k] = i.checked; if (i.dataset.k === "arac3b") { canliSil(); if (KAT.arac3b && !KAT.canli) { KAT.canli = true; document.querySelector('#katman input[data-k="canli"]').checked = true; } }
+  igneGuncelle(); navAc(); canliAc(); agacGorunur(); trafikAc(); olayAc();
+  for (const v of yuklu.values()) gorunur(v.g);
+  if (KAT.yol5) for (const [k, v] of yuklu) yolYukle(k, v.t);
+  else { for (const [k, v] of yolYuklu) { if (v.g) sahne.remove(v.g); YK.sil(k); } yolYuklu.clear(); }
+});
+function guncelle() {
+  const h = kontrol.target, aday = [];
+  if (TRF && KAT.trafik) TRF.guncelle(h);
+  if (OLY && KAT.olay) OLY.guncelle(h, kamera.position.distanceTo(h));
+  for (const t of IDX.t) { const p = yer(t); const d = Math.hypot(p.x - h.x, p.z - h.z); if (d < YARICAP) aday.push([d, t]); }
+  aday.sort((a, b) => a[0] - b[0]);
+  for (const [, t] of aday.slice(0, 49)) { const k = t[0] + "_" + t[1]; if (yuklu.has(k) || bekleyen.has(k)) continue;
+    bekleyen.add(k);
+    karoAc(t, g => {
+      g.scene.position.copy(yer(t)); g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (GERCEK) binaGercekci(o); } });
+      gorunur(g.scene); sahne.add(g.scene); yuklu.set(k, { g: g.scene, t }); YK.ekle("zem", k, g.scene, ZEM_YUZ); bekleyen.delete(k); yolYukle(k, t); agacYukle(k, t); bilgi(); }, () => { bekleyen.delete(k); hata++; bilgi(); }); }
+  for (const [k, v] of yuklu) { const p = yer(v.t); if (Math.hypot(p.x - h.x, p.z - h.z) > YARICAP * 1.6) { sahne.remove(v.g);
+    v.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } }); yuklu.delete(k); YK.sil(k);
+    if (agacKaro.delete(k)) agacKirli = true;
+    const yv = yolYuklu.get(k); if (yv) { if (yv.g) { sahne.remove(yv.g); yv.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } yolYuklu.delete(k); } } }
+  gunes.position.set(h.x + GUNES.x, (h.y || 0) + GUNES.y, h.z + GUNES.z); gunes.target.position.copy(h); igneGuncelle(); EK.guncelle(h); }
+let hata = 0;
+function bilgi() { let b = 0; for (const v of yuklu.values()) b += v.t[5];
+  document.getElementById("bilgi").textContent = hata && !yuklu.size ? `${ilAd(IL)}: karo dosyaları açılamadı (${hata}).`
+    : `${ilAd(IL)}: ${IDX.t.length.toLocaleString("tr")} karo · ekranda ${yuklu.size} karo, ${b.toLocaleString("tr")} bina${hata ? ` · ${hata} karo açılamadı` : ""}` +
+      (IDX.kaynak === "zip" ? " · karolar il ZIP'inden okunuyor" : ""); }
+// Ek katmanlar (katmanlar/<ad>.js, ?katman=geojson): bkz. src/katman.js ve README "Katman ekleme"
+const EK = await katmanlariKur({ THREE, sahne, kamera, kontrol, il: IL, M0, ll2dunya, dunya2ll, Q,
+  kot: (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem"), panel: document.getElementById("katman") });
+let son = 0; kontrol.addEventListener("change", () => { const n = performance.now(); if (n - son > 400) { son = n; guncelle(); } });
+guncelle();
+addEventListener("resize", () => { kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
+// ---- Arac ve yaya: TEMSILI canlandirma (gercek trafik degil). Yol agi worker'i rastgele, kurala uyan guzergah uretir.
+const CANLI_R = 450, ARAC_N = 420, YAYA_N = 600;
+const YAYA_YOL = new Set(["footway", "pedestrian", "path", "steps", "cycleway", "living_street", "corridor", "platform", "track", "bridleway"]);
+const KM = { motorway: 90, trunk: 70, primary: 45, secondary: 40, tertiary: 35, unclassified: 30, residential: 25, living_street: 12,
+  service: 12, motorway_link: 50, trunk_link: 40, primary_link: 35, secondary_link: 30, tertiary_link: 30 };
+const canli = { isci: null, hazir: false, ajan: [], tum: null, bekliyor: false, merkez: null };
+// Ayrintili set: gorunum/arac3b/glb/*.glb (TR-Arac-3B; arac: govde/detay/cam; yaya: ust_*, bas_*, kol, bacak, tipler)
+let SET3B = null;
+const SET_V = 4;
+async function set3bYukle() {
+  if (SET3B) return SET3B;
+  const yukle = ad => new Promise((ok, red) => yukleyici.load(`${KOK}/arac3b/glb/${ad}.glb?v=${SET_V}`, g => ok(g.scene), undefined, red));
+  const ag = (sc, ad) => { let m = null; sc.traverse(o => { if (o.isMesh && o.name === ad) m = o.geometry; }); return m; };
+  const ek = sc => { let u = {}; sc.traverse(o => { if (o.userData && Object.keys(o.userData).length > Object.keys(u).length && !o.isMesh) u = o.userData; }); return u; };
+  const liste = (await fetch(`${KOK}/arac3b/glb/modeller.json?v=${SET_V}`).then(x => x.json())).filter(m => m.ad !== "yaya");
+  const modeller = await Promise.all(liste.map(async ({ ad }) => { const sc = await yukle(ad), u = ek(sc);
+    return { ad, govde: ag(sc, "govde"), detay: ag(sc, "detay"), cam: ag(sc, "cam"), uzun: u.uzun_m, gen: u.gen_m,
+      renkler: (u.renkler || ["#ffffff"]).map(h => parseInt(h.slice(1), 16)), pay: u.pay, sinif: u.sinif || null }; }));
+  const ys = await yukle("yaya"), yu = ek(ys), ust = {}, bas = {};
+  ys.traverse(o => { if (!o.isMesh) return; if (o.name.startsWith("ust_")) ust[o.name.slice(4)] = o.geometry; if (o.name.startsWith("bas_")) bas[o.name.slice(4)] = o.geometry; });
+  return SET3B = { modeller, yaya: { ust, bas, kol: ag(ys, "kol"), bacak: ag(ys, "bacak"), tipler: yu.tipler, omuzY: yu.omuzY, omuzZ: yu.omuzZ, kalcaY: yu.kalcaY, kalcaZ: yu.kalcaZ } };
+}
+function basitYaya() {  // arac.js basit yaya: tek ust/bas, cocuk ve boy cesidi yine var
+  const y = yayaModeli();
+  return { ust: { gomlek: y.ust }, bas: { kisa_sac: y.bas }, kol: null, bacak: y.bacak, kalcaY: 0.88, kalcaZ: 0.1,
+    tipler: [{ ad: "yetiskin", pay: 0.88, ust: { gomlek: 1 }, bas: { kisa_sac: 1 }, olcek: [0.92, 1.07], hiz: [1.0, 1.6] },
+      { ad: "cocuk", pay: 0.12, ust: { gomlek: 1 }, bas: { kisa_sac: 1 }, olcek: [0.6, 0.75], hiz: [1.1, 1.7] }] };
+}
+const agirlikli = o => { const e = Object.entries(o), t = e.reduce((a, [, w]) => a + w, 0); let z = Math.random() * t; for (const [k, w] of e) { z -= w; if (z <= 0) return k; } return e[0][0]; };
+const ara = ([a, b]) => a + Math.random() * (b - a), rastgele = L => L[(Math.random() * L.length) | 0];
+const PANTOLON = [0x22252b, 0x2b3a55, 0x5a5047, 0x1d1f22, 0x6b6f75, 0x3b4a6b, 0x7a6a55, 0x4a4f78];
+const TAYT = [0x2a2a2e, 0x5a4a40, 0xc9a98a];
+// kisi ve arac ozellikleri: tur, renk, boy (set degisince yeniden secilir)
+function yayaSec(a) {
+  const Y = canli.ym, T = Y.tipler, tip = T[Number(agirlikli(Object.fromEntries(T.map((t, i) => [i, t.pay]))))];
+  a.tip = tip.ad; a.ust = agirlikli(Object.fromEntries(Object.entries(tip.ust).filter(([k]) => Y.ust[k]))) || Object.keys(Y.ust)[0];
+  a.bas = agirlikli(Object.fromEntries(Object.entries(tip.bas).filter(([k]) => Y.bas[k]))) || Object.keys(Y.bas)[0];
+  if (!Y.ust[a.ust]) a.ust = Object.keys(Y.ust)[0]; if (!Y.bas[a.bas]) a.bas = Object.keys(Y.bas)[0];
+  a.olc = ara(tip.olcek); a.hz = ara(tip.hiz); a.giysi = rastgele(GIYSI); a.ten = rastgele(TEN);
+  a.pant = a.ust === "elbise" ? rastgele(TAYT) : rastgele(PANTOLON); a.kolR = a.ust === "mont" || Math.random() < 0.55 ? a.giysi : a.ten;
+}
+function aracSec(a) {
+  a.model = aracTuru(a.sinif[0]); const m = canli.modeller[a.model];
+  a.boya = rastgele(m.renkler); a.olc = 0.95 + Math.random() * 0.1; a.uzun = m.uzun * a.olc; a.gen = m.gen * a.olc;
+}
+function canliSil() {
+  if (canli.tum) for (const m of canli.tum) { sahne.remove(m); m.dispose(); }
+  canli.tum = null; canli.kuruluyor = false;
+}
+async function canliMesh() {
+  canli.kuruluyor = true; const ayr = !!KAT.arac3b;
+  if (!canli.modeller) canli.modeller = aracModelleri();  // set yuklenirken gelen araclar icin gecici liste
+  let ym;
+  if (ayr) { try { const S = await set3bYukle(); canli.modeller = S.modeller; ym = S.yaya; } catch (e) { console.warn("TR-Arac-3B yuklenemedi", e); canli.modeller = aracModelleri(); ym = basitYaya(); } }
+  else { canli.modeller = aracModelleri(); ym = basitYaya(); }
+  if (ayr !== !!KAT.arac3b) { canli.kuruluyor = false; return; }  // yuklenirken kutu degisti
+  const govM = new THREE.MeshPhysicalMaterial({ roughness: 0.28, metalness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.12 }),
+    detM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.25 }),
+    camM = new THREE.MeshPhysicalMaterial({ color: 0x5a7388, roughness: 0.03, metalness: 0.55, transparent: true, opacity: 0.82, depthWrite: false });  // gokyuzunu yansitan cam
+  const payT = canli.modeller.reduce((a, m) => a + m.pay, 0);
+  const kap = m => Math.min(ARAC_N, Math.ceil(ARAC_N * m.pay / payT * 2.5) + 10);
+  canli.mG = canli.modeller.map(m => new THREE.InstancedMesh(m.govde, govM, kap(m)));
+  canli.mD = canli.modeller.map((m, i) => new THREE.InstancedMesh(m.detay, detM, kap(m)));
+  canli.mC = canli.modeller.map((m, i) => m.cam ? new THREE.InstancedMesh(m.cam, camM, kap(m)) : null);
+  const yM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), ym_ = (g, n_) => new THREE.InstancedMesh(g, yM, n_);
+  canli.ym = ym;
+  canli.mUstV = Object.fromEntries(Object.entries(ym.ust).map(([k, g]) => [k, ym_(g, YAYA_N)]));
+  canli.mBasV = Object.fromEntries(Object.entries(ym.bas).map(([k, g]) => [k, ym_(g, YAYA_N)]));
+  canli.mBac = ym_(ym.bacak, YAYA_N * 2); canli.mKol = ym.kol ? ym_(ym.kol, YAYA_N * 2) : null;
+  canli.tum = [...canli.mG, ...canli.mD, ...canli.mC.filter(Boolean), ...Object.values(canli.mUstV), ...Object.values(canli.mBasV), canli.mBac, ...(canli.mKol ? [canli.mKol] : [])];
+  for (const m of canli.tum) { m.count = 0; m.castShadow = m.material !== camM; m.frustumCulled = false; m.visible = !!KAT.canli; sahne.add(m);
+    m.setColorAt(0, new THREE.Color(1, 1, 1)); }  // ornek renk tamponu
+  for (const a of canli.ajan) { if (a.tur === "arac") aracSec(a); else yayaSec(a); }
+  canli.kuruluyor = false;
+}
+function aracTuru(sinif) {
+  let z = Math.random(), top = 0; const M = canli.modeller;
+  const uygun = M.map((m, i) => (!m.sinif || m.sinif.includes(sinif)) ? i : -1).filter(i => i >= 0), pay = uygun.reduce((a, i) => a + M[i].pay, 0);
+  for (const i of uygun) { top += M[i].pay / pay; if (z <= top) return i; } return uygun[0];
+}
+function canliIste() {
+  if (!canli.hazir || canli.bekliyor) return; const [lon, lat] = dunya2ll(kontrol.target); canli.merkez = kontrol.target.clone(); canli.bekliyor = true;
+  canli.isci.postMessage({ tip: "akis", istek: "arac", lon, lat, r: CANLI_R, n: ARAC_N, mod: "arac", uzun: 2500 });
+  canli.isci.postMessage({ tip: "akis", istek: "yaya", lon, lat, r: CANLI_R * 0.7, n: YAYA_N, mod: "yaya", uzun: 900 }); }
+const MOTOR = new Set(["motor_kurye", "motosiklet"]);
+function canliKur(m) {
+  const tur = m.istek; canli.ajan = canli.ajan.filter(a => a.tur !== tur); if (tur === "yaya") canli.bekliyor = false;
+  const dolu = [];  // baslangicta ust uste binmeyi onle (ayni noktaya 9 m'den yakin arac koyma)
+  for (const y of m.yollar) {
+    const P = y.pts.map(p => ll2dunya(p[0], p[1], p[2])); const S = [0];
+    for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
+    const hz = tur === "arac" ? (KM[y.sinif[0]] || 25) / 3.6 * (0.8 + Math.random() * 0.4) : 1.1 + Math.random() * 0.5;
+    const a = { tur, P, S, bilgi: y.bilgi, sinif: y.sinif, s: Math.random() * S[S.length - 1] * 0.8, hz, v: hz,
+      yan: tur === "yaya" ? (Math.random() < 0.5 ? 1 : -1) : 0, model: -1, faz: Math.random() * 6.28,
+      serit: Math.random(), ofs: null, hx: 0, hz_: 0, x: 0, y: null, z: 0, egim: null, bekle: 0, id: canli.ajan.length, it: 0, olc: 1 };
+    if (tur === "yaya" && canli.ym) yayaSec(a);
+    if (tur === "arac") { aracSec(a); if (MOTOR.has(canli.modeller[a.model].ad)) a.hz *= 1.1; ajanKonum(a, 0);
+      if (dolu.some(d => Math.hypot(d.x - a.x, d.z - a.z) < 9)) continue; dolu.push(a); }
+    canli.ajan.push(a); }
+}
+function canliAc() {
+  document.getElementById("canliNot").hidden = !KAT.canli;
+  if (canli.tum) for (const m of canli.tum) m.visible = !!KAT.canli;
+  if (!KAT.canli) return;
+  if (!canli.tum && !canli.kuruluyor) canliMesh();
+  if (!canli.isci) { canli.isci = new Worker("src/rota.js");
+    canli.isci.onmessage = e => { const m = e.data; if (m.tip === "hazir") { canli.hazir = true; canliIste(); } if (m.tip === "akis") canliKur(m); };
+    canli.isci.postMessage({ tip: "yukle", url: `${KOK}/ag/${IL}` }); }
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
+const SERIT_M = 3.1;
+// ajanin yol uzerindeki konumu: seritte (arac) ya da kaldirimda (yaya); yon ve serit kaymasi yumusatilir (koselerde sicrama yok)
+function ajanKonum(a, dt) {
+  const L = a.S[a.S.length - 1]; if (a.s > L) { a.s = 0; a.ofs = null; dt = 0; }
+  let i = 1; while (i < a.S.length - 1 && a.S[i] < a.s) i++;
+  const p0 = a.P[i - 1], p1 = a.P[i], seg = a.S[i] - a.S[i - 1] || 1, t = (a.s - a.S[i - 1]) / seg;
+  let dx = p1.x - p0.x, dz = p1.z - p0.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+  const k = dt > 0 ? Math.min(1, dt * 5) : 1;
+  a.hx += (dx - a.hx) * k; a.hz_ += (dz - a.hz_) * k; const hl = Math.hypot(a.hx, a.hz_) || 1; a.hx /= hl; a.hz_ /= hl;
+  let ofs; const b = a.bilgi[Math.min(i - 1, a.bilgi.length - 1)];
+  if (a.tur === "arac") { const ln = Math.max(1, b[2] || (b[1] ? 1 : 2)), yonS = b[1] ? ln : Math.max(1, Math.floor(ln / 2)), j = Math.min(yonS - 1, Math.floor(a.serit * yonS));
+    ofs = b[1] ? (j - (yonS - 1) / 2) * SERIT_M : (j + 0.5) * Math.min(SERIT_M, 1.2 + 0.4 * ln); }
+  else { const sn = a.sinif[Math.min(i - 1, a.sinif.length - 1)]; a.yayaYolu = YAYA_YOL.has(sn);
+    ofs = a.yan * (a.yayaYolu ? 0.5 : Math.max(1, b[2] || (b[1] ? 1 : 2)) * 1.6 + 1.0 + (a.it || 0)); }
+  const rx = -a.hz_, rz = a.hx;
+  if (a.tur === "yaya" && !a.yayaYolu && dt > 0) {  // tasit yolundaysa kaldirima cik; cimde/bos arazideyse yola dogru gel
+    const px = p0.x + (p1.x - p0.x) * t + rx * (a.ofs ?? ofs), pz = p0.z + (p1.z - p0.z) * t + rz * (a.ofs ?? ofs);
+    const asfalt = YK.kot(px, pz, "yolA") != null, kaldirim = YK.kot(px, pz, "yolY") != null;
+    a.it = Math.max(-2.5, Math.min(7, (a.it || 0) + (asfalt ? 2.2 : kaldirim ? 0 : -0.6) * dt)); }
+  if (a.tur === "arac" && dt > 0) {  // dis kenar asfalt disindaysa (dar yol) araci ortaya cek; yol varsa yavasca serite don
+    const px = p0.x + (p1.x - p0.x) * t, pz = p0.z + (p1.z - p0.z) * t, kenar = (a.ofs ?? ofs) + Math.sign(ofs || 1) * (a.gen / 2 + 0.25);
+    const disari = YK.kot(px + rx * kenar, pz + rz * kenar, "yolA") == null && YK.kot(px, pz, "yolA") != null;
+    a.kis = Math.max(0, Math.min(Math.abs(ofs), (a.kis || 0) + (disari ? 2.5 : -0.4) * dt)); ofs -= Math.sign(ofs) * a.kis; }
+  a.ofs = a.ofs == null ? ofs : a.ofs + (ofs - a.ofs) * Math.min(1, dt * 1.5);
+  a.x = p0.x + (p1.x - p0.x) * t + rx * a.ofs; a.z = p0.z + (p1.z - p0.z) * t + rz * a.ofs;
+  const yg = p0.y + (p1.y - p0.y) * t; let y, egim = 0;
+  if (a.tur === "arac") { const h = a.uzun * 0.35, ky = (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem");
+    y = ky(a.x, a.z); const yo = ky(a.x + a.hx * h, a.z + a.hz_ * h), ya = ky(a.x - a.hx * h, a.z - a.hz_ * h);
+    if (yo != null && ya != null) { egim = Math.atan2(yo - ya, 2 * h); if (y == null) y = (yo + ya) / 2; } }
+  else { const y1 = YK.kot(a.x, a.z, "yolY"), y2 = YK.kot(a.x, a.z, "zem"); y = y1 == null ? y2 : y2 == null ? y1 : Math.max(y1, y2); }
+  if (y == null || Math.abs(y - yg) > 15) y = yg;  // yuzey yok (karo yuklenmedi) ya da kopru/alt gecit: dugum kotu
+  const k2 = dt > 0 ? Math.min(1, dt * 8) : 1; a.y = a.y == null || !dt ? y : a.y + (y - a.y) * k2; a.egim = a.egim == null || !dt ? egim : a.egim + (egim - a.egim) * k2;
+}
+// arac takibi: onde ayni yonde giden araca guvenli mesafe (1,4 s + 2 m); kesisen araca sirayla yol ver (kilitlenmeye karsi 3 s sinir)
+function aracHizlari(dt) {
+  const G = new Map(), H = 24, hk = (cx, cz) => cx * 100003 + cz;
+  const A = canli.ajan.filter(a => a.tur === "arac");
+  for (const a of A) { a.cx = ((a.x + 1e5) / H) | 0; a.cz = ((a.z + 1e5) / H) | 0; const k = hk(a.cx, a.cz); let l = G.get(k); if (!l) G.set(k, l = []); l.push(a); }
+  for (const a of A) {
+    let bosluk = 1e9, kes = false;
+    for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) { const l = G.get(hk(a.cx + ix, a.cz + iz)); if (!l) continue;
+      for (const b of l) { if (b === a) continue; const ex = b.x - a.x, ez = b.z - a.z, ileri = ex * a.hx + ez * a.hz_; if (ileri <= 0 || ileri > 40) continue;
+        const yan = Math.abs(-ex * a.hz_ + ez * a.hx), ayni = a.hx * b.hx + a.hz_ * b.hz_;
+        if (ayni > 0.5 && yan < 1.8) { const g = ileri - (a.uzun + b.uzun) / 2; if (g >= 0 || a.id > b.id) bosluk = Math.min(bosluk, g); }  // ust uste: kucuk no gecer
+        if (ayni <= 0.95 && ayni > -0.5 && yan < 2.6 && ileri < (a.uzun + b.uzun) / 2 + 5 && a.id > b.id && a.bekle < 3) kes = true; } }  // kesisme/birlesme: sirayla
+    const hedef = kes ? 0 : Math.max(0, Math.min(a.hz, (bosluk - 2) / 1.4));
+    a.v += Math.max(-8 * dt, Math.min(2.5 * dt, hedef - a.v)); if (bosluk < 1.5) a.v = 0;
+    a.bekle = a.v < 0.3 ? a.bekle + dt : 0; if (a.bekle > 6) a.bekle = 0;
+  }
+}
+function canliAdim(dt) {
+  if (!KAT.canli || !canli.tum) return;
+  if (canli.merkez && Math.hypot(kontrol.target.x - canli.merkez.x, kontrol.target.z - canli.merkez.z) > CANLI_R * 0.6) canliIste();
+  aracHizlari(dt);
+  const sayG = canli.mG.map(() => 0), sayU = {}, sayB = {}; let ny = 0; const Y = canli.ym;
+  for (const a of canli.ajan) {
+    a.s += (a.tur === "arac" ? a.v : a.hz) * dt; ajanKonum(a, dt);
+    _v.set(a.x, a.y + 0.02, a.z); const o = a.olc || 1; _s.set(o, o, o);
+    const yaw = Math.atan2(-a.hz_, a.hx); _q.setFromEuler(_e.set(0, yaw, a.tur === "arac" ? a.egim : 0)); _m.compose(_v, _q, _s);
+    if (a.tur === "arac") { const k = a.model, j = sayG[k]; if (k < 0 || j >= canli.mG[k].instanceMatrix.count) continue;
+      canli.mG[k].setMatrixAt(j, _m); canli.mG[k].setColorAt(j, _c.setHex(a.boya)); canli.mD[k].setMatrixAt(j, _m); if (canli.mC[k]) canli.mC[k].setMatrixAt(j, _m); sayG[k]++; continue; }
+    if (ny >= YAYA_N || !a.ust) continue;
+    const U = canli.mUstV[a.ust], H = canli.mBasV[a.bas]; if (!U || !H) continue;
+    const ju = sayU[a.ust] = (sayU[a.ust] ?? -1) + 1, jb = sayB[a.bas] = (sayB[a.bas] ?? -1) + 1;
+    U.setMatrixAt(ju, _m); U.setColorAt(ju, _c.setHex(a.giysi)); H.setMatrixAt(jb, _m); H.setColorAt(jb, _c.setHex(a.ten));
+    a.faz += dt * a.hz * 4.2 / o; const sal = Math.sin(a.faz) * 0.42;
+    for (const [k, sg] of [[0, 1], [1, -1]]) {  // bacaklar kalcadan, kollar omuzdan (ters fazda) salinir; konumlar boyla olceklenir
+      _v2.set(0.0, (Y.kalcaY ?? 0.88) * o, sg * (Y.kalcaZ ?? 0.1) * o).applyQuaternion(_q).add(_v); _q2.setFromEuler(_e.set(0, yaw, sg * sal)); _m.compose(_v2, _q2, _s);
+      canli.mBac.setMatrixAt(2 * ny + k, _m); canli.mBac.setColorAt(2 * ny + k, _c.setHex(a.pant));
+      if (canli.mKol) { _v2.set(0.0, Y.omuzY * o, sg * Y.omuzZ * o).applyQuaternion(_q).add(_v); _q2.setFromEuler(_e.set(0, yaw, -sg * sal * 0.8)); _m.compose(_v2, _q2, _s);
+        canli.mKol.setMatrixAt(2 * ny + k, _m); canli.mKol.setColorAt(2 * ny + k, _c.setHex(a.kolR)); } }
+    ny++;
+  }
+  _s.set(1, 1, 1);
+  canli.mG.forEach((m, k) => { for (const x of [m, canli.mD[k], canli.mC[k]]) if (x) { x.count = sayG[k]; x.instanceMatrix.needsUpdate = true; } if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+  for (const [k, m] of Object.entries(canli.mUstV)) { m.count = (sayU[k] ?? -1) + 1; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  for (const [k, m] of Object.entries(canli.mBasV)) { m.count = (sayB[k] ?? -1) + 1; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  for (const m of [canli.mBac, canli.mKol]) if (m) { m.count = 2 * ny; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+}
+const _v2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _c = new THREE.Color();
+let _son = performance.now();
+// ---- Agaclar: atlas agac noktalari (Meta/WRI 1 m kanopi yuksekligi; tac bicimi/tur DOGRULANMAMIS model)
+const agacKaro = new Map(); let agacKirli = false, agacM = null; const AGAC_N = 70000;
+function agacYukle(k, t) {
+  if (!KAT.agac || !AGAC_VAR || !ekDosyaVar(t, AGAC_KARO) || agacKaro.has(k)) return; agacKaro.set(k, null);
+  fetch(`${KOK}/agac/${IL}/15_${t[0]}_${t[1]}.json`).then(r => r.ok ? r.json() : []).then(a => { if (agacKaro.has(k)) { agacKaro.set(k, a); agacKirli = true; } }).catch(() => {});
+}
+function agacMesh() {
+  const yap = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), gov = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
+  const kume = (parca) => { const gs = parca.map(([x, y, z, r]) => { const g = new THREE.SphereGeometry(r, 12, 9); g.translate(x, y, z); return g; });
+    const p = [], n = []; for (const g of gs) { const q = g.toNonIndexed(); p.push(...q.attributes.position.array); n.push(...q.attributes.normal.array); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); return g; };
+  const yuvarlak = kume([[0, 0.05, 0, 0.78], [0.42, -0.15, 0.2, 0.55], [-0.4, -0.1, -0.25, 0.58], [0.1, 0.4, -0.3, 0.5], [-0.2, -0.2, 0.42, 0.5]]);
+  const oval = kume([[0, 0.2, 0, 0.62], [0.25, -0.25, 0.15, 0.52], [-0.22, -0.3, -0.18, 0.5], [0, 0.6, 0, 0.42]]);
+  const konik = new THREE.ConeGeometry(1, 1, 12, 3), dar = new THREE.ConeGeometry(1, 1, 10, 3), cali = kume([[0, 0, 0, 0.7], [0.4, -0.2, 0.1, 0.5], [-0.35, -0.25, -0.15, 0.5]]);
+  const G = [yuvarlak, oval, konik, dar, cali];
+  agacM = { tac: G.map(g => new THREE.InstancedMesh(g, yap, AGAC_N)), govde: new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.25, 1, 6).translate(0, 0.5, 0), gov, AGAC_N) };
+  const c = new THREE.Color();
+  agacM.tac.forEach((m, b) => { const igne = b === 2 || b === 3;
+    for (let i = 0; i < AGAC_N; i++) m.setColorAt(i, c.setHSL(igne ? 0.33 + Math.random() * 0.03 : 0.22 + Math.random() * 0.07, igne ? 0.38 : 0.42 + Math.random() * 0.18, igne ? 0.09 + Math.random() * 0.04 : 0.12 + Math.random() * 0.07)); });
+  for (const m of [...agacM.tac, agacM.govde]) { m.count = 0; m.castShadow = false; m.receiveShadow = true; /* uzak ağaç gölgesi kapalı: 70 bin örnek gölge geçişini bozuyordu (siyah duvar) */ m.frustumCulled = false; sahne.add(m); }
+}
+// yakın ağaçlar: CC0 glTF modelleri (doga.js); kamera hedefi 60 m kayınca yeniden dağıtılır
+let DOGA = null; const YAKIN = 200, _lod = new THREE.Vector3(1e9, 0, 0);
+if (GERCEK && AGAC_VAR && Q.get("doga") !== "0") dogaYukle(sahne, 900, `${KOK}/doga/`).then(d => { DOGA = d; d.gorunur(!!KAT.agac); agacKirli = true; }).catch(e => console.warn("doga", e));
+function agacKur() {
+  if (DOGA && Math.hypot(kontrol.target.x - _lod.x, kontrol.target.z - _lod.z) > 60) { _lod.copy(kontrol.target); agacKirli = true; }
+  if (!agacKirli) return; agacKirli = false; if (!agacM) agacMesh();
+  const say = [0, 0, 0, 0, 0]; let ng = 0; const v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), m = new THREE.Matrix4();
+  if (DOGA) for (const md of Object.values(DOGA.modeller)) md.n = 0;
+  for (const a of agacKaro.values()) { if (!a) continue;
+    for (const [lon, lat, z, h, r, b] of a) { if (ng >= AGAC_N) break;
+      const x = (lon - M0[2]) * kx, zz = -(lat - M0[3]) * ky, y0 = z - M0[4], H = Math.max(2, h), R = Math.max(0.8, Math.min(r, H * 0.6));
+      if (DOGA && Math.hypot(x - _lod.x, zz - _lod.z) < YAKIN) {
+        const liste = TUR[b] || TUR[0], sec = Math.floor(Math.abs(lon * 1e6 + lat * 1e6)) % liste.length, md = DOGA.modeller[liste[sec]];
+        if (md && md.n < DOGA.N) { const s = Math.min(H, b === 4 ? 4 : 25) / md.h, yay = 0.9 + (Math.abs(lat * 1e6) % 100) / 400;
+          q.setFromAxisAngle(_yukari, (lon * 1e5 % 6.28)); sc.set(s * yay, s, s * yay); v.set(x, y0 - 0.15, zz); m.compose(v, q, sc);
+          for (const pp of md.parcalar) pp.setMatrixAt(md.n, m); md.n++; continue; } }
+      const ch = b === 2 || b === 3 ? H * 0.8 : b === 4 ? H * 0.7 : Math.min(H * 0.7, R * 1.8);
+      q.setFromAxisAngle(_yukari, (lon * 1e5 % 6.28));
+      sc.set(b === 3 ? R * 0.6 : R, b === 2 || b === 3 ? ch : ch / 2, b === 3 ? R * 0.6 : R);
+      v.set(x, y0 + H - (b === 2 || b === 3 ? ch / 2 : ch / 2), zz); m.compose(v, q, sc); agacM.tac[b].setMatrixAt(say[b]++, m);
+      const gh = H - ch * 0.7, gr = 0.08 + H * 0.012; sc.set(gr, gh, gr); v.set(x, y0, zz); m.compose(v, q, sc); agacM.govde.setMatrixAt(ng++, m); } }
+  agacM.tac.forEach((mm, b) => { mm.count = say[b]; mm.instanceMatrix.needsUpdate = true; }); agacM.govde.count = ng; agacM.govde.instanceMatrix.needsUpdate = true;
+  if (DOGA) for (const md of Object.values(DOGA.modeller)) for (const pp of md.parcalar) { pp.count = md.n; pp.instanceMatrix.needsUpdate = true; }
+}
+const _yukari = new THREE.Vector3(0, 1, 0);
+function agacGorunur() { if (agacM) for (const mm of [...agacM.tac, agacM.govde]) mm.visible = !!KAT.agac; if (DOGA) DOGA.gorunur(!!KAT.agac); if (KAT.agac) for (const [k, v] of yuklu) agacYukle(k, v.t); }
+const cizSahne = () => comp ? comp.render() : r.render(sahne, kamera);
+(function dongu() { requestAnimationFrame(dongu); const n = performance.now(); const dt = Math.min(0.1, (n - _son) / 1000); canliAdim(dt); EK.kare(dt); _son = n; agacKur(); cizSahne(); })();
+window.canliAdim = canliAdim; window.canli = canli; window.sahne = sahne; window.yolYuklu = yolYuklu;
+// ---- Trafik yoğunluğu (İBB ölçümü; yalnız İstanbul)
+var TRF = null, trfYukleniyor = false;  // var: guncelle() tanımdan önce çağrılıyor
+if (IL !== "34_Istanbul") { const i = document.querySelector('#katman input[data-k="trafik"]'); i.disabled = true; i.checked = false; KAT.trafik = false;
+  document.getElementById("trafikL").classList.add("yakinda"); }
+// "Şimdi" kipi: İBB canlı şehir indeksi (0-100) / bu gün türü ve saatin tipik indeksi (son ~400 gün medyanı) = oran;
+// tipik hücre haritası bu oranla ölçeklenir. TAHMİNDİR: yerel kaza ya da kapama haritada görünmez, yalnız şehir genelinin sapması yansır.
+// Canlı değer sırası: GitHub'daki saatlik kopya (ibb-trafik-indeks), sonra doğrudan İBB servisi (tarayıcıda CORS yüzünden çoğu zaman açılmaz).
+let CANLI = null, TIPIK = null, canliZaman = 0;
+function istanbulSimdi() { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", weekday: "short", hour: "2-digit", hourCycle: "h23" })
+  .formatToParts(new Date()).map(x => [x.type, x.value])); const gw = p.weekday; return { gt: gw === "Sat" ? 1 : gw === "Sun" ? 2 : 0, sa: +p.hour % 24 }; }
+async function canliGetir() {
+  if (CANLI && performance.now() - canliZaman < 4 * 60e3) return CANLI;
+  TIPIK ??= await fetch(`${KOK}/trafik/34_Istanbul_indeks.json`).then(r => r.json()).catch(() => null);
+  const taze = (j, dk) => j && Date.now() - Date.parse(j.zaman) < dk * 60e3 ? j : null;
+  // Türkiye'deki bir bilgisayarın saatte bir yazdığı kopya (İBB veri servisleri yurt dışı bulut sunucularına kapalı; raw.githubusercontent CORS izni verir)
+  let j = taze(await fetch(CANLI_INDEKS, { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null), 100);
+  if (!j) j = await fetch(IBB_CANLI).then(r => r.json()).then(x => ({ TI: x.TI, TI_An: x.TI_An, TI_Av: x.TI_Av, zaman: new Date().toISOString() })).catch(() => null);
+  CANLI = j; canliZaman = performance.now(); return j;
+}
+async function trafikSaat() {
+  const g = document.getElementById("trGun").value, sl = document.getElementById("trSaat"), not = document.getElementById("trCanli");
+  if (g !== "s") { sl.disabled = false; not.textContent = ""; const sa = +sl.value; document.getElementById("trSaatY").textContent = String(sa).padStart(2, "0") + ":00";
+    if (TRF) TRF.dilim(+g, sa); return; }
+  const { gt, sa } = istanbulSimdi(); sl.value = sa; sl.disabled = true; document.getElementById("trSaatY").textContent = String(sa).padStart(2, "0") + ":00 (İstanbul saati)";
+  not.textContent = "canlı indeks alınıyor…";
+  const j = await canliGetir(), tip = TIPIK?.tipik?.[gt]?.[sa];
+  if (!j || tip == null) { not.innerHTML = "<b>Canlı indeks şu an alınamadı</b> (besleyici son 100 dakikada güncellemedi). Şu anki saatin tipik günü gösteriliyor."; if (TRF) TRF.dilim(gt, sa); return; }
+  // düşük indekste (gece) küçük mutlak farklar büyük oran yapmasın: payda en az 30
+  const oran = Math.min(2, Math.max(0.4, 1 + (j.TI - tip) / Math.max(tip, 30))), fark = Math.round((oran - 1) * 100), sakin = Math.max(j.TI, tip) < 20;
+  not.innerHTML = `<b>Tahmin</b>, ölçüm değil. İBB canlı indeksi <b>${j.TI}</b> (Anadolu ${j.TI_An ?? "?"}, Avrupa ${j.TI_Av ?? "?"}), bu saatin tipiği ${Math.round(tip)}: ` +
+    (sakin ? "şehir genelinde trafik akıcı. " : Math.abs(fark) < 5 ? "bugün tipik güne yakın. " : `tipik harita ${fark > 0 ? "%" + fark + " daha yoğun" : "%" + -fark + " daha akıcı"} boyandı. `) +
+    `<span style="opacity:.8">Saat ${new Date(j.zaman).toLocaleTimeString("tr", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" })} · resmi canlı harita: <a href="https://uym.ibb.gov.tr/yharita6/" target="_blank" rel="noopener">uym.ibb.gov.tr</a></span>`;
+  if (TRF) TRF.dilim(gt, sa, oran);
+}
+setInterval(() => { if (KAT.trafik && document.getElementById("trGun").value === "s") trafikSaat(); }, 5 * 60e3);
+document.getElementById("trSaat").oninput = trafikSaat; document.getElementById("trGun").onchange = trafikSaat;
+function trafikAc() {
+  document.getElementById("trafikK").hidden = !KAT.trafik;
+  if (!KAT.trafik) { if (TRF) TRF.gorunur(false); return; }
+  if (TRF) { TRF.gorunur(true, kontrol.target); return; }
+  if (trfYukleniyor) return; trfYukleniyor = true;
+  trafikKur({ sahne, ll2dunya, kot: (x, z) => YK.kot(x, z, "yolA"), kok: KOK + "/" }).then(t => { TRF = t; trafikSaat(); TRF.gorunur(!!KAT.trafik, kontrol.target);
+    setTimeout(() => { if (TRF && KAT.trafik) { TRF.gorunur(false); TRF.guncelle(new THREE.Vector3(1e9, 0, 0)); TRF.gorunur(true, kontrol.target); } }, 4000); })
+    .catch(e => { console.warn("trafik", e); trfYukleniyor = false; });
+}
+// ---- Trafik olayları (İBB UYM duyuruları; yalnız İstanbul)
+var OLY = null, olyYukleniyor = false;
+if (IL !== "34_Istanbul") { const i = document.querySelector('#katman input[data-k="olay"]'); i.disabled = true; i.checked = false; KAT.olay = false;
+  document.getElementById("olayL").classList.add("yakinda"); }
+const olayKot = (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem");
+function olayAc() {
+  document.getElementById("olayK").hidden = !KAT.olay;
+  const n = document.getElementById("olayN").checked, k = document.getElementById("olayKara").checked;
+  if (!KAT.olay) { if (OLY) OLY.gorunur(false, false); return; }
+  if (OLY) { OLY.gorunur(n, k, kontrol.target); return; }
+  if (olyYukleniyor) return; olyYukleniyor = true;
+  olayKur({ sahne, ll2dunya, kot: olayKot, kok: KOK + "/" }).then(o => { OLY = o; const M = o.meta;
+    document.getElementById("olayBilgi").textContent = `İğneler: ${M.nokta_donem[0]} – ${M.nokta_donem[1].slice(0, 10)}, ${M.nokta.lon.length.toLocaleString("tr")} olay · kara nokta ${M.kara.lon.length.toLocaleString("tr")} · İBB verisi her ay güncellenir (son: ${M.veri_sonu.slice(0, 10)}).`;
+    OLY.gorunur(KAT.olay && n, KAT.olay && k, kontrol.target);
+    setTimeout(() => { if (OLY && KAT.olay) OLY.yenidenYerlestir(kontrol.target); }, 4000); })  // karolar yüklenince yüzeye otur
+    .catch(e => { console.warn("olay", e); olyYukleniyor = false; });
+}
+document.getElementById("olayN").onchange = document.getElementById("olayKara").onchange = olayAc;
+function olayKutu(o) {
+  document.getElementById("kAd").innerHTML = `<i style="display:inline-block;width:10px;height:10px;border-radius:5px;background:#${o.renk.toString(16).padStart(6, "0")}"></i> ${o.baslik}`;
+  document.getElementById("kBilgi").innerHTML = `${o.metin.replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c])}<br><small>${o.ek}</small>`;
+  document.getElementById("kUyari").textContent = "Kaynak: İBB Açık Veri Portalı, Ulaşım Yönetim Merkezi Trafik Duyuruları (İBB Açık Veri Lisansı). Konum, duyurudaki noktadır.";
+  document.getElementById("bimAc").style.display = "none"; document.getElementById("kutu").hidden = false; }
+window.olayKutu = olayKutu; window.OLY = () => OLY; window.trafikSaat = trafikSaat;
+window.kamera = kamera; window.kontrol = kontrol; window.guncelle = guncelle;
+window.ciz = () => { agacKur(); cizSahne(); };  // video kaydi icin: istenen anda ciz (sekme arka plandayken rAF yavaslar)
+// dokular (cim, cephe) gelmeden zemin ayna gibi parlar: kayit icin onlari da bekle
+const dokuHazir = () => { let ok = true; sahne.traverse(o => { if (ok && o.isMesh) for (const m of [].concat(o.material || []))
+  for (const k of ["map", "normalMap", "roughnessMap"]) if (m[k] && !m[k].image) ok = false; }); return ok; };
+window.hazir = () => bekleyen.size === 0 && yolBekleyen.size === 0 && yuklu.size > 0 && dokuHazir();
+</script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIM Görünümü</title>
+<style>
+  :root { --panel:#ffffffee; --fg:#1c2430; --muted:#5b6675; --acc:#1f6feb; }
+  html,body { margin:0; height:100%; background:#e7edf3; color:var(--fg); font:13.5px/1.4 system-ui, sans-serif; }
+  #sahne { position:fixed; inset:0; }
+  .kutu { position:fixed; background:var(--panel); border-radius:10px; box-shadow:0 2px 10px #0002; padding:10px 12px; }
+  #ust { left:12px; top:12px; max-width:300px; font-size:12.5px; padding:8px 10px; }
+  #ust .uy { font-size:11px; }
+  #uyariK summary { cursor:pointer; color:#8a5a00; font-size:11px; margin-top:4px; }
+  @media (max-width: 900px) { #ust { top:auto; bottom:10px; left:10px; right:10px; max-width:none; max-height:34vh; overflow:auto; } }
+  #lejK summary { cursor:pointer; color:var(--acc); margin-top:6px; }
+  #ust h1 { font-size:15px; margin:0 0 4px; }
+  #ust .uy { color:#8a5a00; font-size:11.5px; margin-top:6px; }
+  #ust a { color:var(--acc); font-weight:600; }
+  #lej label { display:flex; align-items:center; gap:6px; margin:2px 0; cursor:pointer; }
+  #lej span.r { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  #lej { margin-top:8px; }
+  #kat { width:100%; }
+  #oz { right:12px; top:12px; width:300px; max-height:70vh; overflow:auto; font-size:12.5px; }
+  #oz table { border-collapse:collapse; width:100%; }
+  #oz td { border-top:1px solid #e3e8ee; padding:3px 4px; vertical-align:top; word-break:break-word; }
+  #oz td:first-child { color:var(--muted); width:40%; }
+  #durum { color:var(--muted); font-size:12px; }
+  @media (max-width: 700px) { #oz { left:12px; right:12px; top:auto; bottom:12px; width:auto; max-height:35vh; } }
+</style>
+</head>
+<body>
+<div id="sahne"></div>
+<div id="ust" class="kutu">
+  <h1 id="baslik">BIM yükleniyor…</h1>
+  <div id="alt"></div>
+  <details id="lejK"><summary>Katmanlar ve kat kesiti</summary><div id="lej"></div>
+  <div style="margin-top:6px">Kat: <b id="katAd">tümü</b><input id="kat" type="range" min="0" max="0" value="0" aria-label="Kat"></div></details>
+  <div id="durum"></div>
+  <details id="uyariK"><summary>Türetilmiş model — ölçülmüş BIM değil (ayrıntı)</summary><div class="uy" id="uyari"></div></details>
+</div>
+<div id="oz" class="kutu" hidden></div>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+               "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+               "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.35.3/build/index.js",
+               "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@1.9.4/dist/N8AO.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { N8AOPass } from "n8ao";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import * as W from "https://cdn.jsdelivr.net/npm/web-ifc@0.0.66/web-ifc-api.js";
+import { KOK, BIM_ZIP, BIM_SAYFA, ilBul } from "./src/ayarlar.js";
+import { onemliYapilar, zipDosya } from "./src/veri.js";
+
+const QQ = new URLSearchParams(location.search), bid = QQ.get("bid"), IL = ilBul(QQ.get("il"));
+// yapı kaydı: Space'teki il dosyası ya da veri setinin yapilar.parquet tablosu (src/veri.js)
+const liste = IL ? await onemliYapilar(IL) : { yapilar: [] };
+const Y = liste.yapilar.find(y => y.bid === bid);
+const $ = id => document.getElementById(id);
+if (!Y) { $("baslik").textContent = "Yapı bulunamadı"; throw new Error("yok"); }
+$("baslik").textContent = Y.ad;
+$("uyari").textContent = liste.uyari;
+const DURUM_AD = { osm: "var (OSM kaydı)", temsili: "temsilî (kanıt yok, kurala göre)", var: "var (kanıtlı)", fotografta_yok: "fotoğrafta görülmedi (kesin değil)", bilinmiyor: "bilinmiyor (kanıt yok; yok demek değil)" };
+$("alt").innerHTML = `${Y.kat} kat (tahmin) · ${Y.yukseklik} m · taban ${Y.alan.toLocaleString("tr")} m² · <a href="${BIM_SAYFA}" target="_blank" rel="noopener">IFC: veri seti (il arşivi ifc_${IL}.zip)</a>`
+  + (Y.tur === "ibadet" && Y.kd ? `<br>Kubbe: ${DURUM_AD[Y.kd] ?? "bilinmiyor"} · Minare: ${Y.minare ? Y.minare + " adet, " : ""}${DURUM_AD[Y.md] ?? "bilinmiyor"}` : "");
+document.title = Y.ad + " · BIM";
+
+// --- sahne: IFC renkleri, doku, gökyüzü ışığı, gölge
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace;
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+$("sahne").appendChild(r.domElement);
+const sahne = new THREE.Scene(); sahne.background = new THREE.Color(0xdfe7ef);
+const kamera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 5000);
+const kontrol = new OrbitControls(kamera, r.domElement); kontrol.enableDamping = true; kontrol.maxPolarAngle = Math.PI * 0.49;
+const pm = new THREE.PMREMGenerator(r);
+// gök: yükseklikle maviye dönen gradyan + güneş parıltısı (ortam ışığı da bundan)
+const GUNES_YON = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(62));
+const gok = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { ust: { value: new THREE.Color(0x2f62b8) }, orta: { value: new THREE.Color(0x7fa6d8) }, ufuk: { value: new THREE.Color(0xd8e2ea) }, gy: { value: GUNES_YON } },
+  vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform vec3 ust, orta, ufuk, gy; varying vec3 vD;
+    void main(){ float y = max(vD.y, 0.0); vec3 c = mix(ufuk, orta, smoothstep(0.0, 0.18, y)); c = mix(c, ust, smoothstep(0.18, 0.85, y));
+      float g = max(dot(normalize(vD), normalize(gy)), 0.0); c += vec3(1.0, 0.9, 0.75) * (pow(g, 600.0) * 6.0 + pow(g, 12.0) * 0.25);
+      if (vD.y < 0.0) c = ufuk * 0.9; gl_FragColor = vec4(c, 1.0); }` }));
+sahne.add(gok);
+{ const gs = new THREE.Scene(); gs.add(gok.clone()); sahne.environment = pm.fromScene(gs, 0.03, 1, 10000).texture; sahne.environmentIntensity = 0.6; }
+sahne.background = null; r.toneMappingExposure = 1.0; window.r_ = r; window.gok_ = gok; window.sahne_ = sahne; window.kamera_ = kamera; window.kontrol_ = kontrol;
+sahne.add(new THREE.HemisphereLight(0xcfe0ff, 0x7d7464, 0.3));
+const gn = new THREE.DirectionalLight(0xffecd2, 3.2); gn.castShadow = true; gn.shadow.mapSize.set(2048, 2048);
+gn.shadow.bias = -0.0004; gn.shadow.normalBias = 0.03; sahne.add(gn, gn.target);
+const zemin = new THREE.GridHelper(400, 80, 0xb8c2cc, 0xd3dae1); zemin.visible = false; sahne.add(zemin);
+// dokular (ambientCG CC0, doku/LISANS.md) ve prosedürel sıva
+const TL = new THREE.TextureLoader();
+const doku = (ad, renk) => { const t = TL.load(`${KOK}/doku/${ad}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (renk) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+function siva() { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"), d = x.createImageData(256, 256);
+  for (let i = 0; i < 256 * 256; i++) { const v = 226 + (Math.random() * 29 | 0); d.data.set([v, v, v, 255], i * 4); }
+  x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
+const D = { siva: siva(), betonN: doku("Concrete034_NormalGL"), beton: doku("Concrete034_Color", 1),
+  kiremit: doku("RoofingTiles006_Color", 1), kiremitN: doku("RoofingTiles006_NormalGL"), kiremitR: doku("RoofingTiles006_Roughness"),
+  parke: doku("PavingStones070_Color", 1), parkeN: doku("PavingStones070_NormalGL") };
+// dünya koordinatından UV (baskın normal ekseni; 1 birim = 1 m)
+function dunyaUV(g, olcek) { const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); let u, v;
+    if (ay >= ax && ay >= az) { u = p.getX(i); v = p.getZ(i); } else if (ax >= az) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getY(i); }
+    uv[i * 2] = u / olcek; uv[i * 2 + 1] = v / olcek; }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); }
+
+// --- IFC
+const SINIF = { IfcWall: ["Duvar ve parapet", 0xe6dfd3], IfcSlab: ["Döşeme ve kat silmesi", 0xb9bec4], IfcWindow: ["Pencere", 0x5aa0d8], IfcDoor: ["Kapı", 0x8a5a3b],
+  IfcRoof: ["Çatı", 0xb5533c], IfcRailing: ["Korkuluk", 0x3a3f45], IfcCovering: ["Kaide ve harpuşta", 0x938f88], IfcBuildingElementProxy: ["Denizlik", 0x938f88],
+  Kubbe: ["Kubbe", 0x8d9aa5], Minare: ["Minare", 0xf1ede4] };
+const api = new W.IfcAPI(); api.SetWasmPath("https://cdn.jsdelivr.net/npm/web-ifc@0.0.66/", true); await api.Init();
+$("durum").textContent = "IFC okunuyor…";
+// IFC, HF veri setindeki il ZIP'inden okunur: yalnız bu yapının dosyası (HTTP Range, src/veri.js)
+$("durum").textContent = "IFC Hugging Face'teki il arşivinden okunuyor…";
+const veri = await zipDosya(BIM_ZIP(IL), `${IL}/${bid}.ifc`);
+const mid = api.OpenModel(new Uint8Array(veri));
+const STILSIZ = api.GetLineIDsWithType(mid, W.IFCSURFACESTYLE).size() === 0;  // eski sürüm: renk yok -> sınıf renkleri
+const SINIF_C = { IfcWall: [0.90, 0.87, 0.80, 1], IfcSlab: [0.95, 0.95, 0.93, 1], IfcWindow: [0.2, 0.27, 0.33, 0.3], IfcDoor: [0.24, 0.26, 0.28, 1],
+  IfcRoof: [0.64, 0.31, 0.22, 1], Kubbe: [0.47, 0.50, 0.54, 1], Minare: [0.90, 0.88, 0.82, 1] };
+// eleman -> kat (IfcRelContainedInSpatialStructure)
+const katlar = [], elemanKat = new Map();
+const ids = api.GetLineIDsWithType(mid, W.IFCBUILDINGSTOREY);
+for (let i = 0; i < ids.size(); i++) { const s = api.GetLine(mid, ids.get(i)); katlar.push({ id: s.expressID, ad: s.Name?.value, z: s.Elevation?.value ?? 0 }); }
+katlar.sort((a, b) => a.z - b.z);
+const rel = api.GetLineIDsWithType(mid, W.IFCRELCONTAINEDINSPATIALSTRUCTURE);
+for (let i = 0; i < rel.size(); i++) { const l = api.GetLine(mid, rel.get(i)); const ki = katlar.findIndex(k => k.id === l.RelatingStructure.value);
+  for (const e of l.RelatedElements) elemanKat.set(e.value, ki); }
+const gruplar = {}, nesneler = [], say = {}, lejRenk = {};
+const mat = {};
+// eskime: zemine yakın 1,2 m koyulaşma ve hafif düşey lekeler (dünya koordinatı)
+function eskit(m) { m.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDunya;")
+    .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvDunya = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vDunya;\nfloat hs(float n){return fract(sin(n)*43758.5453);}")
+    .replace("#include <map_fragment>", `#include <map_fragment>
+      float zemin = smoothstep(1.3, 0.0, vDunya.y - zeminY);
+      float serit = hs(floor((vDunya.x + vDunya.z) * 1.7)) * 0.08 * smoothstep(0.0, 6.0, vDunya.y - zeminY);
+      diffuseColor.rgb *= 1.0 - zemin * 0.22 - serit;`); sh.uniforms.zeminY = ZEMIN_Y;
+  sh.fragmentShader = "uniform float zeminY;\n" + sh.fragmentShader; }; }
+const ZEMIN_Y = { value: 0 };
+// cam çeşitleri: her pencere farklı (yansıma, perde, iç ışık); hepsi temsilî
+const CAM_IC = new THREE.MeshPhysicalMaterial({ color: 0x0b1016, roughness: 0.03, metalness: 0.0, envMapIntensity: 2.0, ior: 1.52, specularIntensity: 1 });
+CAM_IC.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying vec3 vWN;")
+    .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+    varying vec3 vWP; varying vec3 vWN;
+    float h1(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    vec3 oda(vec3 wp, vec3 nn, vec3 cam) {
+      vec3 n = normalize(vec3(nn.x, 0.0, nn.z)); if (dot(cam - wp, n) < 0.0) n = -n;   // dışa bakan normal
+      vec3 tx = normalize(cross(vec3(0.0, 1.0, 0.0), n));
+      vec3 V = normalize(wp - cam);
+      vec3 p = vec3(dot(wp, tx), wp.y, 0.0), d = vec3(dot(V, tx), V.y, dot(V, -n));
+      float W = 3.2, H = 3.2, D = 4.5;
+      vec2 c = floor(vec2(p.x / W, (p.y - 0.25) / H)); float x0 = c.x * W, y0 = c.y * H + 0.25;
+      float r = h1(vec3(c, floor(dot(wp, n) * 3.0)));
+      float tX = (d.x > 0.0 ? x0 + W - p.x : x0 - p.x) / d.x, tY = (d.y > 0.0 ? y0 + H - p.y : y0 - p.y) / d.y, tZ = D / max(d.z, 1e-3);
+      float t = min(tX, min(tY, tZ)); vec3 q = p + d * t;
+      vec3 duvar = mix(vec3(0.78, 0.74, 0.66), vec3(0.70, 0.76, 0.80), step(0.6, r));
+      vec3 renk;
+      if (t == tZ) renk = duvar * 0.9;
+      else if (t == tX) renk = duvar * 0.75;
+      else if (d.y < 0.0) renk = mix(vec3(0.42, 0.30, 0.20), vec3(0.55, 0.55, 0.52), step(0.5, fract(r * 7.0)));
+      else renk = vec3(0.92) * (1.0 + 0.6 * step(0.55, r));
+      renk *= mix(1.0, 0.45, clamp(t / (D * 1.4), 0.0, 1.0));
+      float u = (p.x - x0) / W;                                                     // perde (pencere kenarlarında)
+      float perde = step(0.35, fract(r * 13.0)) * (smoothstep(0.30, 0.22, u) + smoothstep(0.70, 0.78, u));
+      renk = mix(renk, mix(vec3(0.85, 0.80, 0.70), vec3(0.60, 0.42, 0.35), step(0.7, fract(r * 29.0))), clamp(perde, 0.0, 1.0) * 0.85);
+      float isik = mix(0.13, 0.42, step(0.82, r));                                  // gündüz içerisi loş; bazı odalarda ışık açık
+      return renk * isik;
+    }`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += oda(vWP, vWN, cameraPosition);");
+};
+const CAM_CESIT = [[0x26323c, 0.0], [0x3a3f44, 0.25], [0x5c5244, 0.45], [0x203040, 0.0], [0x4a4236, 0.6]].map(([k, perde]) =>
+  new THREE.MeshPhysicalMaterial({ color: k, roughness: 0.03, metalness: 0.2, envMapIntensity: 2.2, transparent: true, opacity: 0.88 + perde * 0.1,
+    emissive: perde > 0.5 ? 0x2a1d0e : 0x000000, side: THREE.DoubleSide }));
+function malzeme(sinif, c) {  // IFC yüzey rengi (IfcSurfaceStyle) + sınıfa göre doku
+  const anahtar = `${sinif}|${c.x.toFixed(3)}|${c.y.toFixed(3)}|${c.z.toFixed(3)}|${c.w.toFixed(2)}`;
+  if (mat[anahtar]) return mat[anahtar];
+  const renk = new THREE.Color().setRGB(c.x, c.y, c.z, THREE.SRGBColorSpace);
+  let m;
+  if (c.w < 0.99) m = new THREE.MeshPhysicalMaterial({ color: renk, transparent: true, opacity: Math.max(0.45, c.w), roughness: 0.04, metalness: 0.15,
+    envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });
+  else if (Math.abs(c.x - 0.47) < 0.03 && Math.abs(c.y - 0.50) < 0.03 && Math.abs(c.z - 0.54) < 0.03) m = new THREE.MeshStandardMaterial({ color: renk, metalness: 0.65, roughness: 0.42, map: D.beton,
+    userData: { olcek: 1.5 }, side: THREE.DoubleSide });
+  else if (c.x > 0.7 && c.z < 0.4 && c.y > 0.55) m = new THREE.MeshStandardMaterial({ color: renk, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide });
+  else if (sinif === "IfcRoof" && c.x > 0.5 && c.y < 0.4) m = new THREE.MeshStandardMaterial({ map: D.kiremit, normalMap: D.kiremitN, roughnessMap: D.kiremitR,
+    color: 0xffffff, side: THREE.DoubleSide, userData: { olcek: 2.5 } });
+  else if (sinif === "IfcWall" || (sinif === "IfcSlab" && c.x > 0.9)) { m = new THREE.MeshStandardMaterial({ color: renk, map: D.siva, normalMap: D.betonN,
+    normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.92, side: THREE.DoubleSide, userData: { olcek: 3 } }); eskit(m); }
+  else if (sinif === "IfcCovering" || sinif === "IfcBuildingElementProxy" || sinif === "IfcRoof") m = new THREE.MeshStandardMaterial({ color: renk,
+    map: D.beton, normalMap: D.betonN, roughness: 0.85, side: THREE.DoubleSide, userData: { olcek: 2 } });
+  else m = new THREE.MeshStandardMaterial({ color: renk, roughness: sinif === "IfcWindow" || sinif === "IfcDoor" ? 0.45 : 0.8, side: THREE.DoubleSide });
+  return mat[anahtar] = m;
+}
+api.StreamAllMeshes(mid, m => {
+  const l = api.GetLine(mid, m.expressID); const tip = api.GetNameFromTypeCode(l.type);
+  const sinif = tip === "IfcRoof" && l.Name?.value === "Kubbe" ? "Kubbe" : (tip === "IfcBuildingElementProxy" && l.ObjectType?.value === "Minare" ? "Minare" : tip);
+  const g = (gruplar[sinif] ??= new THREE.Group()); if (!g.parent) sahne.add(g);
+  const pgs = m.geometries;
+  for (let i = 0; i < pgs.size(); i++) { const pg = pgs.get(i); const geo = api.GetGeometry(mid, pg.geometryExpressID);
+    const v = api.GetVertexArray(geo.GetVertexData(), geo.GetVertexDataSize()), ix = api.GetIndexArray(geo.GetIndexData(), geo.GetIndexDataSize());
+    const bg = new THREE.BufferGeometry(); const pos = new Float32Array(v.length / 2), nor = new Float32Array(v.length / 2);
+    for (let k = 0; k < v.length / 6; k++) { pos.set(v.subarray(k * 6, k * 6 + 3), k * 3); nor.set(v.subarray(k * 6 + 3, k * 6 + 6), k * 3); }
+    bg.setAttribute("position", new THREE.BufferAttribute(pos, 3)); bg.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); bg.setIndex(new THREE.BufferAttribute(ix, 1));
+    bg.applyMatrix4(new THREE.Matrix4().fromArray(pg.flatTransformation));
+    if (sinif === "Kubbe" || sinif === "Minare") { const yal = new THREE.BufferGeometry(); yal.setAttribute("position", bg.attributes.position); yal.setIndex(bg.index);
+      const yu = mergeVertices(yal, 1e-3); yu.computeVertexNormals(); bg.copy(yu); }  // kubbe/minare: yumuşak gölgeleme
+    const c = STILSIZ ? (k => ({ x: k[0], y: k[1], z: k[2], w: k[3] }))(SINIF_C[sinif] ?? [0.8, 0.8, 0.78, 1]) : pg.color;
+    const mt = malzeme(sinif === "Kubbe" ? "Kurşun" : sinif === "Minare" ? "IfcCovering" : sinif, c);
+    if (mt.userData.olcek) dunyaUV(bg, mt.userData.olcek);
+    const camMi = sinif === "IfcWindow" && (c.w < 0.99 || (Math.abs(c.x - 0.20) < 0.03 && Math.abs(c.y - 0.27) < 0.03 && Math.abs(c.z - 0.33) < 0.03));  // web-ifc saydamlığı okumuyor: cam rengi
+    const ms = new THREE.Mesh(bg, camMi ? CAM_IC : mt); ms.castShadow = c.w >= 0.99; ms.receiveShadow = true;
+    ms.userData = { eid: m.expressID, sinif, kat: elemanKat.get(m.expressID) ?? 0 };
+    if (c.w >= 0.99) lejRenk[sinif] ??= `rgb(${c.x * 255 | 0},${c.y * 255 | 0},${c.z * 255 | 0})`;
+    g.add(ms); nesneler.push(ms); geo.delete(); }
+  say[sinif] = (say[sinif] || 0) + 1;
+});
+// çevre (temsilî): çim halkası, ağaçlar, park etmiş araçlar — binanın ölçeğini ve sahnesini verir, gerçek konum değildir
+function cevre(R, boy) {
+  const cim = new THREE.Mesh(new THREE.RingGeometry(R * 1.25, R * 12, 96).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x56702f, roughness: 1, map: siva(), normalMap: D.betonN, normalScale: new THREE.Vector2(0.8, 0.8) }));
+  dunyaUV(cim.geometry, 2); cim.position.y = -0.01; cim.receiveShadow = true; sahne.add(cim);
+  let tohum = 7; const rs = () => (tohum = (tohum * 16807) % 2147483647) / 2147483647;
+  const govdeM = new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 });
+  const yapraklar = [0x3f5a24, 0x4b672b, 0x38511f, 0x56702f].map(k => new THREE.MeshStandardMaterial({ color: k, roughness: 0.9, normalMap: D.betonN, normalScale: new THREE.Vector2(1.5, 1.5) }));
+  const yG = new THREE.IcosahedronGeometry(1, 2); { const p = yG.attributes.position;
+    for (let i = 0; i < p.count; i++) { const f = 0.82 + 0.3 * Math.sin(p.getX(i) * 7.1) * Math.cos(p.getY(i) * 6.3 + p.getZ(i) * 5.2); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
+    yG.computeVertexNormals(); }
+  const yari = Math.max(boy.x, boy.z) / 2;
+  for (let i = 0; i < 16; i++) {
+    const a = rs() * Math.PI * 2, d = R * 1.3 + rs() * R * 1.2, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 4 + rs() * 4;
+    const ag = new THREE.Group(); ag.position.set(x, 0, z);
+    const g = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, h * 0.55, 8).translate(0, h * 0.275, 0), govdeM); g.castShadow = true; ag.add(g);
+    for (let k = 0; k < 11; k++) { const y = new THREE.Mesh(yG, yapraklar[(i + k) % 4]); const s = h * (0.13 + rs() * 0.1);
+      const a2 = rs() * Math.PI * 2, r2 = rs() * h * 0.28;
+      y.scale.set(s, s * (0.7 + rs() * 0.3), s); y.rotation.set(rs() * 3, rs() * 3, rs() * 3);
+      y.position.set(Math.cos(a2) * r2, h * (0.55 + rs() * 0.4), Math.sin(a2) * r2); y.castShadow = true; y.receiveShadow = true; ag.add(y); }
+    sahne.add(ag); }
+  // park etmiş araçlar: binanın uzun yüzü önünde bir sıra
+  const L = new GLTFLoader(), tipler = ["sedan", "hatchback", "taksi", "suv_kompakt", "station_wagon", "hatchback_kucuk"];
+  const boyalar = [0xe8e8e6, 0x2b2f36, 0x8d939a, 0x7a1f1f, 0x1f3a5c, 0xc9c3b4];
+  const uzunX = boy.x >= boy.z, n = Math.min(6, Math.max(2, Math.floor((uzunX ? boy.x : boy.z) / 6)));
+  tipler.slice(0, n).forEach((t, i) => L.load(`${KOK}/arac3b/glb/${t}.glb`, gl => {
+    const o = gl.scene; o.traverse(k => { if (k.isMesh) { k.castShadow = true; k.receiveShadow = true;
+      if (k.name.startsWith("govde")) k.material = new THREE.MeshPhysicalMaterial({ color: boyalar[(i * 3) % boyalar.length], metalness: 0.5, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }); } });
+    const s_ = (i - (n - 1) / 2) * 6.2;
+    if (uzunX) o.position.set(s_, 0, boy.z / 2 + 5.5); else { o.position.set(boy.x / 2 + 5.5, 0, s_); o.rotation.y = Math.PI / 2; }
+    sahne.add(o); }, undefined, () => {}));
+}
+// görünüm: modeli ortala
+const kutu = new THREE.Box3(); nesneler.forEach(o => kutu.expandByObject(o));
+const mer = kutu.getCenter(new THREE.Vector3()), boy = kutu.getSize(new THREE.Vector3());
+nesneler.forEach(o => o.position.sub(new THREE.Vector3(mer.x, kutu.min.y, mer.z)));
+zemin.position.y = -0.05;
+const R = Math.max(boy.x, boy.z, boy.y) * 1.3 + 8;
+{ const zg = new THREE.CircleGeometry(R * 2.2, 64).rotateX(-Math.PI / 2); dunyaUV(zg, 7);
+  const zm = new THREE.Mesh(zg, new THREE.MeshStandardMaterial({ map: D.parke, normalMap: D.parkeN, color: 0xd8d4cc, roughness: 0.95 }));
+  zm.position.y = -0.02; zm.receiveShadow = true; sahne.add(zm);
+  ZEMIN_Y.value = 0;
+  cevre(R, boy); 
+  const sc = gn.shadow.camera, e = R * 1.2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = 1; sc.far = R * 8; sc.updateProjectionMatrix();
+  gn.position.copy(GUNES_YON).multiplyScalar(R * 3); gn.target.position.set(0, 0, 0);
+  sahne.fog = new THREE.Fog(0xd0dbe5, R * 3, R * 11); gok.scale.setScalar(Math.min(1, R * 10 / 4000)); kamera.far = Math.max(5000, R * 12); kamera.updateProjectionMatrix(); }
+kamera.position.set(R * 0.95, Math.max(boy.y * 0.55, 6), R * 0.55); kontrol.target.set(0, boy.y * 0.5, 0); kontrol.update();
+$("durum").textContent = `${nesneler.length} eleman çizildi · ${Object.entries(say).map(([k, v]) => `${(SINIF[k] || [k])[0]} ${v}`).join(", ")}`;
+// sınıf aç/kapa
+$("lej").innerHTML = Object.keys(gruplar).map(k => `<label><input type="checkbox" data-s="${k}" checked><span class="r" style="background:${lejRenk[k] ?? "#" + (SINIF[k]?.[1] ?? 0xcccccc).toString(16).padStart(6, "0")}"></span>${(SINIF[k] || [k])[0]} (${say[k]})</label>`).join("");
+let katSec = -1;
+function gorunurluk() { nesneler.forEach(o => { const s = $("lej").querySelector(`[data-s="${o.userData.sinif}"]`);
+  o.visible = (!s || s.checked) && (katSec < 0 || o.userData.kat <= katSec); }); }
+$("lej").addEventListener("change", gorunurluk);
+$("kat").max = katlar.length; $("kat").value = katlar.length;
+$("kat").oninput = () => { const v = +$("kat").value; katSec = v >= katlar.length ? -1 : v; $("katAd").textContent = katSec < 0 ? "tümü" : `${katlar[katSec].ad} ve altı`; gorunurluk(); };
+// eleman seçimi
+const isin = new THREE.Raycaster(), fare = new THREE.Vector2(); let basla = null, secili = [];
+const SARI = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x6b5200, side: THREE.DoubleSide });
+r.domElement.addEventListener("pointerdown", e => basla = [e.clientX, e.clientY]);
+r.domElement.addEventListener("pointerup", async e => {
+  if (!basla || Math.hypot(e.clientX - basla[0], e.clientY - basla[1]) > 5) return;
+  fare.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); isin.setFromCamera(fare, kamera);
+  const v = isin.intersectObjects(nesneler.filter(o => o.visible), false)[0];
+  secili.forEach(([o, m_]) => o.material = m_); secili = [];
+  if (!v) { $("oz").hidden = true; return; }
+  const eid = v.object.userData.eid;  // aynı elemanın bütün geometri parçaları birlikte vurgulanır
+  nesneler.filter(o => o.userData.eid === eid).forEach(o => { secili.push([o, o.material]); o.material = SARI; });
+  const u = v.object.userData;
+  const l = api.GetLine(mid, eid);
+  const satir = [["Sınıf", u.sinif === api.GetNameFromTypeCode(l.type) ? u.sinif : `${u.sinif} (${api.GetNameFromTypeCode(l.type)})`], ["Ad", l.Name?.value ?? ""], ["GlobalId", l.GlobalId?.value ?? ""], ["Kat", katlar[u.kat]?.ad ?? ""]];
+  if (l.OverallWidth) satir.push(["Genişlik × yükseklik", `${(+l.OverallWidth.value).toFixed(2)} × ${(+l.OverallHeight.value).toFixed(2)} m`]);
+  if (l.PredefinedType) satir.push(["Önceden tanımlı tür", l.PredefinedType.value]);
+  try { for (const ps of await api.properties.getPropertySets(mid, eid, true))
+    for (const p of ps.HasProperties || []) satir.push([`${ps.Name?.value} · ${p.Name?.value}`, String(p.NominalValue?.value ?? "")]); } catch {}
+  const k = s => String(s).replace(/</g, "&lt;");
+  $("oz").hidden = false; $("oz").innerHTML = `<b>Seçilen eleman</b><table>${satir.map(([a, b]) => `<tr><td>${k(a)}</td><td>${k(b)}</td></tr>`).join("")}</table>`;
+});
+window.hazir = true; window.CAM_IC_ = CAM_IC; window.nesneler_ = nesneler; window.kamera = kamera; window.kontrol = kontrol; window.gunes = gn; window.R_ = R; window.boy_ = boy;
+addEventListener("resize", () => { kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
+let kompozit = null;
+try { const rt = new THREE.WebGLRenderTarget(innerWidth * r.getPixelRatio(), innerHeight * r.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
+  kompozit = new EffectComposer(r, rt); kompozit.addPass(new RenderPass(sahne, kamera));
+  const ao = new N8AOPass(sahne, kamera, innerWidth, innerHeight); ao.configuration.aoRadius = 2.5; ao.configuration.distanceFalloff = 1.0;
+  ao.configuration.intensity = 3.0; ao.configuration.halfRes = false; ao.configuration.gammaCorrection = false; ao.setQualityMode("High"); kompozit.addPass(ao);
+  kompozit.addPass(new OutputPass()); addEventListener("resize", () => kompozit.setSize(innerWidth, innerHeight));
+} catch (e) { console.warn("AO kapalı", e); kompozit = null; }
+const ciz_ = () => kompozit ? kompozit.render() : r.render(sahne, kamera);
+window.ciz = () => { kontrol.update(); ciz_(); };
+(function dongu() { requestAnimationFrame(dongu); kontrol.update(); ciz_(); })();
+$("uyari").textContent += " Renkler, pencere bölümleri, denizlik, söve, kaide, saçak ve çevre (ağaç, araç) temsilîdir; OSM kaydı olmayan kubbe ve minareler kurala göre eklendi.";
+</script>
+</body>
+</html>

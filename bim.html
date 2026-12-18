@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BIM Görünümü</title>
+<title>IFC yapı modeli</title>
 <style>
   :root { --panel:#ffffffee; --fg:#1c2430; --muted:#5b6675; --acc:#1f6feb; }
   html,body { margin:0; height:100%; background:#e7edf3; color:var(--fg); font:13.5px/1.4 system-ui, sans-serif; }
@@ -32,12 +32,12 @@
 <body>
 <div id="sahne"></div>
 <div id="ust" class="kutu">
-  <h1 id="baslik">BIM yükleniyor…</h1>
+  <h1 id="baslik">IFC modeli yükleniyor…</h1>
   <div id="alt"></div>
   <details id="lejK"><summary>Katmanlar ve kat kesiti</summary><div id="lej"></div>
   <div style="margin-top:6px">Kat: <b id="katAd">tümü</b><input id="kat" type="range" min="0" max="0" value="0" aria-label="Kat"></div></details>
   <div id="durum"></div>
-  <details id="uyariK"><summary>Türetilmiş model — ölçülmüş BIM değil (ayrıntı)</summary><div class="uy" id="uyari"></div></details>
+  <details id="uyariK"><summary>Türetilmiş model — ölçülmüş bir yapı modeli değil (ayrıntı)</summary><div class="uy" id="uyari"></div></details>
 </div>
 <div id="oz" class="kutu" hidden></div>
 <script type="importmap">
@@ -72,7 +72,7 @@ $("uyari").textContent = liste.uyari;
 const DURUM_AD = { osm: "var (OSM kaydı)", temsili: "temsilî (kanıt yok, kurala göre)", var: "var (kanıtlı)", fotografta_yok: "fotoğrafta görülmedi (kesin değil)", bilinmiyor: "bilinmiyor (kanıt yok; yok demek değil)" };
 $("alt").innerHTML = `${Y.kat} kat (tahmin) · ${Y.yukseklik} m · taban ${Y.alan.toLocaleString("tr")} m² · <a href="${BIM_SAYFA}" target="_blank" rel="noopener">IFC: veri seti (il arşivi ifc_${IL}.zip)</a>`
   + (Y.tur === "ibadet" && Y.kd ? `<br>Kubbe: ${DURUM_AD[Y.kd] ?? "bilinmiyor"} · Minare: ${Y.minare ? Y.minare + " adet, " : ""}${DURUM_AD[Y.md] ?? "bilinmiyor"}` : "");
-document.title = Y.ad + " · BIM";
+document.title = Y.ad + " · IFC yapı modeli";
 
 // --- sahne: IFC renkleri, doku, gökyüzü ışığı, gölge
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -126,6 +126,9 @@ $("durum").textContent = "IFC okunuyor…";
 // IFC, HF veri setindeki il ZIP'inden okunur: yalnız bu yapının dosyası (HTTP Range, src/veri.js)
 $("durum").textContent = "IFC Hugging Face'teki il arşivinden okunuyor…";
 const veri = await zipDosya(BIM_ZIP(IL), `${IL}/${bid}.ifc`);
+// 15.12: indirme bağlantısı yalnız bu yapının IFC'si (il arşivinin tamamı değil)
+{ const a = $("alt").querySelector("a"); a.href = URL.createObjectURL(new Blob([veri.slice(0)], { type: "application/x-step" }));
+  a.removeAttribute("target"); a.download = `${bid}.ifc`; a.textContent = `IFC indir (${Math.round(veri.byteLength / 1024).toLocaleString("tr")} KB)`; }
 const mid = api.OpenModel(new Uint8Array(veri));
 const STILSIZ = api.GetLineIDsWithType(mid, W.IFCSURFACESTYLE).size() === 0;  // eski sürüm: renk yok -> sınıf renkleri
 const SINIF_C = { IfcWall: [0.90, 0.87, 0.80, 1], IfcSlab: [0.95, 0.95, 0.93, 1], IfcWindow: [0.2, 0.27, 0.33, 0.3], IfcDoor: [0.24, 0.26, 0.28, 1],

@@ -2,7 +2,7 @@
 // - Space'te dosyası olan iller (karo dizini idx/<il>.json, karolar tiles/<il>/15_x_y.glb) tek tek dosyadan okunur.
 // - Öteki illerde karolar HF veri setindeki il ZIP'inden HTTP Range ile okunur: önce ZIP'in merkez dizini (karo listesi),
 //   sonra yalnız gereken karonun baytları. Karo konumu adından (z15 x/y), yüksekliği GLB'nin içindeki origin_elev_m'den gelir.
-import { KOK, KATALOG_API, KARO_ZIP, BIM_TABLO } from "./ayarlar.js";
+import { KOK, KATALOG_API, KARO_ZIP, BIM_TABLO, EK_KOK } from "./ayarlar.js";
 
 // ---------- katalog: hangi ilde hangi katmanın dosyası var
 const KLASOR = { idx: "idx", yollar: "veri/yollar", yollar6: "veri/yollar6", agac: "agac", ag: "ag", onemli: "onemli", trafik: "trafik" };
@@ -84,6 +84,16 @@ export async function zipDosya(url, ad) {
   return new Response(new Blob([ham]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
 }
 
+// ---------- ek veri ZIP'leri: yol/<il>.zip (ayrıntılı yol GLB), zemin/<il>.zip (maske PNG, adlar JSON, arazi.bin)
+// ekDosya → ArrayBuffer; ZIP ya da dosya yoksa null (görüntüleyici eski kaynağa düşer)
+export const ekVar = (tur, il) => zipDizini(`${EK_KOK}/${tur}/${il}.zip`).then(m => m, () => null);
+const _ekYok = new Set();
+export async function ekDosya(tur, il, ad) {
+  const url = `${EK_KOK}/${tur}/${il}.zip`; if (_ekYok.has(url)) return null;
+  let m; try { m = await zipDizini(url); } catch { _ekYok.add(url); return null; }
+  return m.has(`${il}/${ad}`) ? zipDosya(url, `${il}/${ad}`) : null;
+}
+
 // ---------- karo dizini: { t: [[x, y, lon, lat, kot|null, bina|null, glbBoyu|null, kaynak], ...], kaynak }
 // Tam liste il ZIP'inin merkez dizininden gelir. Space'te dizini olan illerde (yalnız şehir merkezleri) o karolar
 // Space'ten, kalanlar ZIP'ten okunur. Kot ve bina sayısı ZIP karolarında karo açılınca GLB'den doldurulur.
@@ -112,7 +122,7 @@ export async function karoAl(il, t, ek = "") {
 export const ONEMLI_UYARI = "TÜRETİLMİŞ MODEL: taban alanı (Microsoft/OSM, ODbL) + model tahmini kat ve çatıdan kurallı üretildi; ölçülmüş BIM değildir. " +
   "Yapı denetimi, imar, afet ya da mühendislik kararı için kullanılamaz.";
 let _tablo = null;
-async function bimTablosu() {
+export async function bimTablosu() {
   if (_tablo) return _tablo;
   return (_tablo = (async () => {
     const { parquetReadObjects } = await import("https://cdn.jsdelivr.net/npm/hyparquet@1.17.1/src/index.js");
@@ -134,4 +144,5 @@ const tabloKaydi = s => ({
   bid: s.bid, ad: s.ad || "", isimli: s.adli, tur: s.tur, osm_building: s.osm_building, kat: n(s.kat), kk: s.kat_kaynagi,
   yukseklik: s.yukseklik_m, h: s.yukseklik_m, alan: n(s.taban_alan_m2), lon: s.lon, lat: s.lat, taban: s.taban_kotu_m, tile: s.karo_z15,
   kb: n(s.ifc_kb), kubbe: n(s.kubbe), minare: n(s.minare), kd: s.kubbe_durum, md: s.minare_durum, surum: n(s.uretim_surumu),
+  duvar: n(s.duvar), pencere: n(s.pencere), kapi: n(s.kapi), doseme: n(s.doseme),
 });

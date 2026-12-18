@@ -1,6 +1,6 @@
 # Türkiye 3D Viewer (Türkiye 3B Görüntüleyici)
 
-A browser-based 3D city viewer for all 81 provinces of Türkiye: 22.5 million buildings on terrain, roads, landmark buildings that
+A browser-based 3D city viewer for all 81 provinces of Türkiye: 22.5 million buildings on terrain, detailed roads, land cover and city trees, landmark buildings that
 open as derived BIM (IFC) models, routing, and a small plug-in system for your own layers. Plain ES modules and three.js, no build
 step and no tile server: every tile is read straight out of a per-province ZIP on Hugging Face with HTTP range requests.
 
@@ -34,19 +34,23 @@ The interface text is in Turkish.
 | `gercek=0` | plain rendering (no textures, sky light or ambient occlusion; faster) |
 | `ao=0` | realistic rendering without ambient occlusion |
 | `panel=0` | start with the layer panel collapsed |
+| `kalite=hafif` / `tam` | lighter rendering (on by default on phones and tablets) / full rendering |
+| `katman=bim` | show the derived BIM models in place inside the city (`bim=<id>` goes to one building) |
 | `katman=geojson&geojson=<url>` | load plug-in layers, here the GeoJSON example with your file |
 | `kok=<url>` | read the per-file data from your own mirror instead of the demo Space |
+| `ek=<url>` | read roads and ground from your own mirror of the roads-and-ground dataset |
 
 ## What you get
 
 | Layer | Coverage | Source |
 |---|---|---|
 | Buildings, terrain, sea and lakes | all 81 provinces, 507,789 tiles | [turkiye-3b-sehir-karolari](https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari) |
-| Detailed roads (width, sidewalks, pedestrian areas, squares) | city centres of Istanbul, Ankara, İzmir, Sakarya, Trabzon; elsewhere the road ribbons baked into the tiles | demo Space |
-| Landmark buildings → derived BIM viewer (IFC4) | 36,157 public and landmark buildings in 37 provinces | [tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim) |
+| Detailed roads (carriageway, sidewalks, footpaths, squares; lane markings, crossings and signals in dense tiles), bridges and flyovers | all 81 provinces | [turkiye-3b-yol-zemin](https://huggingface.co/datasets/mvdelibas/turkiye-3b-yol-zemin) |
+| Land cover, coastline and sea, place and street names, coarse terrain out to the horizon | all 81 provinces | [turkiye-3b-yol-zemin](https://huggingface.co/datasets/mvdelibas/turkiye-3b-yol-zemin) |
+| Landmark buildings → derived BIM viewer (IFC4) | 70,514 public and landmark buildings in all 81 provinces | [tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim) |
 | Routing (A\*, walking/driving, preference sliders, Turkish free-text preferences) | Istanbul, Ankara, İzmir, Sakarya, Trabzon | OSM network in the demo Space; [tr-rota-tercih-minilm](https://huggingface.co/mvdelibas/tr-rota-tercih-minilm) |
 | Cars and pedestrians (**representative animation**, not real traffic) | same 5 provinces | [tr-arac-3b](https://huggingface.co/datasets/mvdelibas/tr-arac-3b) models |
-| Trees (positions and heights from a 1 m canopy model; species not verified) | Trabzon city centre | demo Space |
+| Trees (positions and heights inferred from a 1 m canopy model; species not verified) | all 81 provinces, 8.6 million trees | [tr-sehir-agaclari](https://huggingface.co/datasets/mvdelibas/tr-sehir-agaclari) |
 | Traffic density by hour, incidents, accident hotspots | Istanbul | [tr-ibb-trafik-saatlik](https://huggingface.co/datasets/mvdelibas/tr-ibb-trafik-saatlik), IBB Open Data |
 
 A layer with no data for the open province is greyed out with "(bu ilde veri yok)", "no data in this province".
@@ -61,10 +65,14 @@ src/veri.js           data access: Space file catalogue, ZIP reader (HTTP Range)
 src/katman.js         plug-in layer registry
 src/gercekci.js       realistic rendering: PBR materials, sky and image-based light, N8AO, time of day
 src/yukseklik.js      height lookup on loaded tiles (ground, roads, sidewalks) for draping and agents
+src/arazi.js          seats buildings on the drawn ground, sea and lake surface, coarse terrain to the horizon
+src/harita_ek.js      land-cover mask, city trees, place and street names
+src/kopru.js          bridges and flyovers: raised decks in place of the flat road surface
+src/ifc3b.js          derived IFC model to three.js meshes, shared by bim.html and katmanlar/bim.js
 src/rota.js           Web Worker: routing graph, A*, random trips for the animation
 src/arac.js, doga.js  fallback car/pedestrian meshes, instanced tree models
 src/trafik.js, olay.js  Istanbul traffic density and incident layers
-katmanlar/            plug-in layers (geojson.js is the example)
+katmanlar/            plug-in layers (geojson.js is the example; bim.js shows the BIM models in the city)
 araclar/              local server, demo-video recorder and encoder
 ```
 
@@ -155,6 +163,7 @@ The camera is set from code for every frame, so the result does not depend on th
 |---|---|
 | Building footprints | Microsoft Global ML Building Footprints (ODbL) and © OpenStreetMap contributors (ODbL) |
 | Roads, routing graph, landmark selection, mosque minarets and domes where tagged | © OpenStreetMap contributors (ODbL) |
+| Land cover where OpenStreetMap has none | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0) |
 | Terrain | Copernicus DEM GLO-30 (GLO-90 for five 1° cells on the eastern border). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
 | Floor-count model features | GHSL, European Commission Joint Research Centre |
 | Tree positions and heights | High Resolution Canopy Height Maps, Meta and World Resources Institute (CC BY 4.0) |
@@ -165,11 +174,12 @@ The camera is set from code for every frame, so the result does not depend on th
 | Route-preference model | tr-rota-tercih-minilm (Apache-2.0), based on paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0) |
 
 The tiles and the derived BIM models are published under ODbL as
-[turkiye-3b-sehir-karolari](https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari) and
-[tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim).
+[turkiye-3b-sehir-karolari](https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari),
+[turkiye-3b-yol-zemin](https://huggingface.co/datasets/mvdelibas/turkiye-3b-yol-zemin) and
+[tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim); the trees as [tr-sehir-agaclari](https://huggingface.co/datasets/mvdelibas/tr-sehir-agaclari).
 
 Libraries loaded from CDNs at run time: three.js 0.160 (MIT), postprocessing 6.35 (Zlib), N8AO 1.9 (ISC), web-ifc 0.0.66 (MPL-2.0),
-transformers.js 4.3 (Apache-2.0), hyparquet 1.17 (MIT).
+transformers.js 4.3 (Apache-2.0), hyparquet 1.17 (MIT), hyparquet-compressors 1.1 (MIT).
 
 The code in this repository is MIT licensed. This project is not affiliated with Microsoft, OpenStreetMap, the European Space
 Agency or the Istanbul Metropolitan Municipality.
@@ -178,7 +188,9 @@ Agency or the Istanbul Metropolitan Municipality.
 
 - Heights: 0.8% of buildings have a height or floor count in OpenStreetMap; the rest come from a statistical model, off by 1.5 floors
   on average in photo checks (279 buildings in 7 provinces). Facades are a repeating texture per building type.
-- Detailed roads, routing and the animation cover five city centres; trees only Trabzon's centre; traffic data only Istanbul.
+- Routing and the animation cover five city centres; traffic data only Istanbul.
+- Lane counts, road widths and most sidewalks are inferred, not measured. Bridge deck heights come from the ground at both ends;
+  there are no tunnels.
 - The derived BIM models are generated by rules from a footprint and an estimated floor count. They are not surveyed.
 - The realistic mode with the animation is heavy on the GPU. Use `?gercek=0` (or `?ao=0`) on weak machines.
 
@@ -188,8 +200,8 @@ Agency or the Istanbul Metropolitan Municipality.
 
 # Türkiye 3B Görüntüleyici
 
-Türkiye'nin 81 ili için tarayıcıda çalışan 3B şehir görüntüleyicisi. Arazinin üstünde 22,5 milyon bina, yollar ve tıklayınca
-türetilmiş BIM (IFC) modeli açılan önemli yapılar var. Rota bulma ve kendi katmanını eklemek için küçük bir eklenti sistemi de
+Türkiye'nin 81 ili için tarayıcıda çalışan 3B şehir görüntüleyicisi. Arazinin üstünde 22,5 milyon bina, ayrıntılı yollar, zemin örtüsü,
+şehir ağaçları ve tıklayınca türetilmiş BIM (IFC) modeli açılan önemli yapılar var. Rota bulma ve kendi katmanını eklemek için küçük bir eklenti sistemi de
 içinde. Saf ES modülleri ve three.js ile yazıldı: derleme adımı ve karo sunucusu gerekmez. Her karo, Hugging Face'teki il ZIP'inin
 içinden HTTP Range isteğiyle doğrudan okunur.
 
@@ -218,19 +230,23 @@ denendi. WebGL 2 ve `DecompressionStream("deflate-raw")` gerekir (Chrome/Edge 10
 | `gercek=0` | sade çizim (doku, gök ışığı, ortam gölgesi yok; daha hızlı) |
 | `ao=0` | gerçekçi çizim, ortam gölgesi kapalı |
 | `panel=0` | katman paneli daraltılmış başlar |
+| `kalite=hafif` / `tam` | hafif çizim (telefon ve tablette kendiliğinden açık) / tam çizim |
+| `katman=bim` | türetilmiş BIM modellerini şehrin içinde yerinde göster (`bim=<kimlik>` o yapıya gider) |
 | `katman=geojson&geojson=<url>` | ek katman yükle (burada kendi dosyanla GeoJSON örneği) |
 | `kok=<url>` | tek tek dosyaları demo Space yerine kendi aynandan oku |
+| `ek=<url>` | yol ve zemini kendi aynandan oku |
 
 ### Neler var
 
 | Katman | Kapsam | Kaynak |
 |---|---|---|
 | Binalar, arazi, deniz ve göller | 81 il, 507.789 karo | [turkiye-3b-sehir-karolari](https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari) |
-| Ayrıntılı yollar (genişlik, kaldırım, yaya alanı, meydan) | İstanbul, Ankara, İzmir, Sakarya, Trabzon merkezleri; başka yerlerde karonun içindeki yol şeridi | demo Space |
-| Önemli yapılar → türetilmiş BIM görünümü (IFC4) | 37 ilde 36.157 kamu yapısı ve simge yapı | [tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim) |
+| Ayrıntılı yollar (yol yüzeyi, kaldırım, yaya yolu, meydan; yoğun karolarda şerit çizgisi, geçit ve ışık), köprü ve üst geçitler | 81 il | [turkiye-3b-yol-zemin](https://huggingface.co/datasets/mvdelibas/turkiye-3b-yol-zemin) |
+| Zemin örtüsü, kıyı ve deniz, yer ve sokak adları, ufka kadar kaba arazi | 81 il | [turkiye-3b-yol-zemin](https://huggingface.co/datasets/mvdelibas/turkiye-3b-yol-zemin) |
+| Önemli yapılar → türetilmiş BIM görünümü (IFC4) | 81 ilde 70.514 kamu yapısı ve simge yapı | [tr-onemli-yapilar-bim](https://huggingface.co/datasets/mvdelibas/tr-onemli-yapilar-bim) |
 | Rota (A\*, yaya/araç, tercih sürgüleri, Türkçe serbest metinle tercih) | İstanbul, Ankara, İzmir, Sakarya, Trabzon | demo Space'teki OSM ağı; [tr-rota-tercih-minilm](https://huggingface.co/mvdelibas/tr-rota-tercih-minilm) |
 | Araç ve yaya (**temsilî canlandırma**, gerçek trafik değil) | aynı 5 il | [tr-arac-3b](https://huggingface.co/datasets/mvdelibas/tr-arac-3b) modelleri |
-| Ağaçlar (konum ve boy 1 m kanopi modelinden; tür doğrulanmamış) | Trabzon merkezi | demo Space |
+| Ağaçlar (konum ve boy 1 m kanopi modelinden çıkarım; tür doğrulanmamış) | 81 il, 8,6 milyon ağaç | [tr-sehir-agaclari](https://huggingface.co/datasets/mvdelibas/tr-sehir-agaclari) |
 | Saatlik trafik yoğunluğu, olaylar, kaza kara noktaları | İstanbul | [tr-ibb-trafik-saatlik](https://huggingface.co/datasets/mvdelibas/tr-ibb-trafik-saatlik), İBB Açık Veri |
 
 Açık ildeki verisi olmayan katmanın kutusu pasifleşir ve yanında "(bu ilde veri yok)" yazar.
@@ -245,10 +261,14 @@ src/veri.js           veri erişimi: Space dosya kataloğu, ZIP okuyucu (HTTP Ra
 src/katman.js         ek katman (eklenti) kaydı
 src/gercekci.js       gerçekçi çizim: PBR malzeme, gök ve görüntü tabanlı ışık, N8AO, gün saati
 src/yukseklik.js      yüklü karolarda yükseklik sorgusu (zemin, yol, kaldırım)
+src/arazi.js          binaları çizilen zemine oturtma, deniz ve göl yüzeyi, ufka kadar kaba arazi
+src/harita_ek.js      zemin örtüsü maskesi, şehir ağaçları, yer ve sokak adları
+src/kopru.js          köprü ve üst geçit: düz yol yüzeyi yerine yükseltilmiş tabliye
+src/ifc3b.js          türetilmiş IFC modelini three.js nesnelerine çevirir (bim.html ve katmanlar/bim.js ortak)
 src/rota.js           Web Worker: yol ağı, A*, canlandırma için rastgele yolculuklar
 src/arac.js, doga.js  yedek araç/yaya modelleri, örneklenmiş ağaç modelleri
 src/trafik.js, olay.js  İstanbul trafik yoğunluğu ve olay katmanları
-katmanlar/            ek katmanlar (örnek: geojson.js)
+katmanlar/            ek katmanlar (örnek: geojson.js; bim.js BIM modellerini şehirde gösterir)
 araclar/              yerel sunucu, tanıtım videosu kaydı ve kurgusu
 ```
 
@@ -315,6 +335,7 @@ Kamera her karede koddan konur; sonuç makinenin kare hızına bağlı değildir
 |---|---|
 | Bina tabanları | Microsoft Global ML Building Footprints (ODbL) ve © OpenStreetMap katkıcıları (ODbL) |
 | Yollar, rota ağı, önemli yapı seçimi, etiketli minare ve kubbeler | © OpenStreetMap katkıcıları (ODbL) |
+| OSM'nin boş bıraktığı yerde zemin örtüsü | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0) |
 | Arazi | Copernicus DEM GLO-30 (doğu sınırındaki beş 1° hücrede GLO-90). Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
 | Kat modeli öznitelikleri | GHSL, Avrupa Komisyonu Ortak Araştırma Merkezi |
 | Ağaç konum ve boyları | High Resolution Canopy Height Maps, Meta ve World Resources Institute (CC BY 4.0) |
@@ -325,7 +346,7 @@ Kamera her karede koddan konur; sonuç makinenin kare hızına bağlı değildir
 | Rota tercih modeli | tr-rota-tercih-minilm (Apache-2.0), temel model paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0) |
 
 Çalışırken CDN'den yüklenen kütüphaneler: three.js 0.160 (MIT), postprocessing 6.35 (Zlib), N8AO 1.9 (ISC), web-ifc 0.0.66
-(MPL-2.0), transformers.js 4.3 (Apache-2.0), hyparquet 1.17 (MIT).
+(MPL-2.0), transformers.js 4.3 (Apache-2.0), hyparquet 1.17 (MIT), hyparquet-compressors 1.1 (MIT).
 
 Bu depodaki kod MIT lisanslıdır. Proje Microsoft, OpenStreetMap, Avrupa Uzay Ajansı ya da İstanbul Büyükşehir Belediyesi ile
 bağlantılı değildir.
@@ -334,6 +355,8 @@ bağlantılı değildir.
 
 - Yükseklik: binaların %0,8'inin OpenStreetMap'te yükseklik ya da kat bilgisi var. Kalanı istatistik modelden geliyor; fotoğrafla
   sınamada ortalama 1,5 kat sapıyor (7 ilde 279 bina). Cephe, bina türüne göre tekrar eden bir dokudur.
-- Ayrıntılı yol, rota ve canlandırma beş şehir merkezinde var. Ağaç yalnız Trabzon merkezinde, trafik verisi yalnız İstanbul'da.
+- Rota ve canlandırma beş şehir merkezinde var, trafik verisi yalnız İstanbul'da.
+- Şerit sayısı, yol genişliği ve kaldırımların çoğu ölçüm değil çıkarımdır. Köprü tabliyesinin kotu iki ucun zemininden hesaplanır;
+  tünel yok.
 - Türetilmiş BIM modelleri taban alanı ve tahmini kat sayısından kurallarla üretildi. Ölçülmüş değildir.
 - Canlandırma açıkken gerçekçi kip ekran kartını yorar. Zayıf makinede `?gercek=0` (ya da `?ao=0`) kullanın.

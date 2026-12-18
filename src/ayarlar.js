@@ -20,6 +20,10 @@ export const KATALOG_API = VARSAYILAN_KOK ? `${HF}/api/spaces/${SPACE_ADI}/tree/
 
 // 81 ilin bina karoları: il başına bir ZIP (mvdelibas/turkiye-3b-sehir-karolari, ODbL). Karo, HTTP Range ile ZIP'in içinden okunur.
 export const KARO_ZIP = il => `${HF}/datasets/mvdelibas/turkiye-3b-sehir-karolari/resolve/main/tiles/${il}.zip`;
+// Ayrıntılı yollar, zemin örtüsü + deniz maskesi, yer adları ve uzak arazi: il başına ZIP (mvdelibas/turkiye-3b-yol-zemin, ODbL)
+// Hafif çizim: telefon ve tablette kendiliğinden (?kalite=tam kapatır, ?kalite=hafif açar)
+export const HAFIF = Q.get("kalite") === "hafif" || (Q.get("kalite") !== "tam" && matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900);
+export const EK_KOK = (Q.get("ek") || `${HF}/datasets/mvdelibas/turkiye-3b-yol-zemin/resolve/main`).replace(/\/$/, "");
 // Önemli yapıların türetilmiş BIM modelleri (mvdelibas/tr-onemli-yapilar-bim, ODbL): il ZIP'i + bütün yapıların tablosu
 export const BIM_ZIP = il => `${HF}/datasets/mvdelibas/tr-onemli-yapilar-bim/resolve/main/ifc_${il}.zip`;
 export const BIM_TABLO = `${HF}/datasets/mvdelibas/tr-onemli-yapilar-bim/resolve/main/yapilar.parquet`;

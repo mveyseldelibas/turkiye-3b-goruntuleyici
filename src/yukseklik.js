@@ -28,8 +28,8 @@ export function ekle(tur, anahtar, grup, adlar) {
 }
 export function sil(anahtar) { for (const m of Object.values(dizinler)) m.delete(anahtar); }
 // (x,z) noktasindaki en ust yuzey kotu (tur: yolA arac yuzeyi, yolY yaya yuzeyi, zem zemin); yoksa null
-export function kot(x, z, tur) {
-  let en = -Infinity;
+export function kot(x, z, tur, yakin = null) {  // yakin: üst üste yüzeylerde (köprü altı) bu kota en yakın olan seçilir
+  let en = -Infinity, fark = Infinity;
   for (const L of dizinler[tur].values()) {
     for (const d of L) { const i = ((x - d.x0) / C) | 0, j = ((z - d.z0) / C) | 0; if (i < 0 || j < 0 || i >= d.nx || j >= d.nz || x < d.x0 || z < d.z0) continue;
       const h = j * d.nx + i, P = d.P, I = d.I;
@@ -38,6 +38,6 @@ export function kot(x, z, tur) {
         const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
         const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den, w = 1 - u - v;
         if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
-        const y = u * P[3 * a + 1] + v * P[3 * b + 1] + w * P[3 * c + 1]; if (y > en) en = y; } } }
+        const y = u * P[3 * a + 1] + v * P[3 * b + 1] + w * P[3 * c + 1]; if (yakin == null) { if (y > en) en = y; } else if (Math.abs(y - yakin) < fark) { fark = Math.abs(y - yakin); en = y; } } } }
   return en === -Infinity ? null : en;
 }

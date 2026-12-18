@@ -40,6 +40,8 @@
     padding: 6px 10px; border-radius: 8px; font-size: 12px; max-width: min(560px, calc(100vw - 32px)); }
   #atif { position: fixed; right: 8px; bottom: 6px; max-width: 70vw; font-size: 11px; color: #33404d;
           background: rgba(255,255,255,.75); padding: 3px 6px; border-radius: 6px; }
+  html[data-paket] .tam { display: none; }
+  #katman label[hidden], #katman div[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -48,16 +50,18 @@
   <h1>Türkiye 3B Görüntüleyici <button id="panelDar" title="Paneli daralt / genişlet" aria-label="Paneli daralt">▾</button></h1>
   <select id="il"></select><button id="merkez">En yoğun karo</button>
   <div id="bilgi">yükleniyor…</div>
-  <label id="saatK">Işık: <select id="saat"><option value="ogle">Öğle</option><option value="ikindi" selected>İkindi</option>
+  <label id="saatK">Işık: <select id="saat"><option value="sabah">Sabah</option><option value="ogle">Öğle</option><option value="ikindi" selected>İkindi</option>
     <option value="batim">Gün batımı</option><option value="gece">Gece</option></select> <small>(temsilî)</small></label>
   <fieldset id="katman"><legend>Katmanlar</legend>
     <label><input type="checkbox" data-k="gercek" checked> Gerçekçi görünüm (doku, gökyüzü ışığı, gölge)</label>
     <label><input type="checkbox" data-k="bina" checked> Binalar</label>
     <label><input type="checkbox" data-k="arazi" checked> Arazi ve su</label>
-    <label><input type="checkbox" data-k="agac" checked> Ağaçlar (1 m kanopi modelinden; tür doğrulanmamış)</label>
+    <label><input type="checkbox" data-k="zemin" checked> Zemin örtüsü: park, orman, otopark, meydan… (OSM)</label>
+    <label><input type="checkbox" data-k="etiket" checked> Yer ve sokak adları (OSM)</label>
+    <label><input type="checkbox" data-k="agac" checked> Ağaçlar (Şehir Ağaçları: 1 m kanopi modelinden çıkarım; tür doğrulanmamış)</label>
     <label><input type="checkbox" data-k="yol5" checked> Yollar (gerçek: genişlik, kaldırım, yaya, meydan)</label>
     <label><input type="checkbox" data-k="yol4"> Yollar (eski şerit)</label>
-    <label><input type="checkbox" data-k="onemli" checked> Önemli yapılar (iğneye tıkla: detay, BIM)</label>
+    <label><input type="checkbox" data-k="onemli" checked> Önemli yapılar (iğneye tıkla: detay, IFC modeli)</label>
     <label><input type="checkbox" data-k="nav"> Navigasyon</label>
     <div id="nav" hidden>
       <div class="ai"><input id="navIstek" placeholder="Nasıl bir yol? ör. akşam yürüyeceğim, yokuş olmasın" />
@@ -92,10 +96,10 @@
   </fieldset>
 </div>
 <div id="kutu" hidden><a href="#" id="kutuKapat" style="float:right">✕</a><b id="kAd"></b><div id="kBilgi"></div>
-  <button id="bimAc">BIM'i göster</button><div id="kUyari"></div></div>
-<div id="bimKatman" hidden><button id="bimKapat">✕ Kapat</button><iframe id="bimCerceve" title="Türetilmiş BIM"></iframe></div>
+  <button id="bimAc">IFC modelini göster</button><div id="kUyari"></div></div>
+<div id="bimKatman" hidden><button id="bimKapat">✕ Kapat</button><iframe id="bimCerceve" title="Türetilmiş IFC yapı modeli"></iframe></div>
 <div id="canliNot" hidden>Araçlar ve yayalar <b>temsilîdir</b>: OSM yol ağında kurala uyan rastgele hareket. Gerçek trafik ya da gerçek kişi sayısı değildir.</div>
-<div id="atif">Bina tabanları: Microsoft Global ML Building Footprints ve © OpenStreetMap katkıcıları (ODbL). Yollar: OSM. Arazi: Copernicus DEM GLO-30.
+<div id="atif">Bina tabanları: Microsoft Global ML Building Footprints ve © OpenStreetMap katkıcıları (ODbL). Yollar, zemin örtüsü ve kıyı: OSM; boş kalan zemin: © ESA WorldCover 2021 (CC BY 4.0).<span class="tam"> Adlar: OSM. Ağaçlar: <a href="https://huggingface.co/datasets/mvdelibas/tr-sehir-agaclari" target="_blank" rel="noopener">Şehir Ağaçları</a> (çıkarım).</span> Şerit ve kaldırımların çoğu çıkarımdır. Arazi: Copernicus DEM GLO-30.
   Yüksekliklerin çoğu model tahminidir. <a href="https://huggingface.co/datasets/mvdelibas/turkiye-3b-sehir-karolari" target="_blank" rel="noopener">Veri</a></div>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -114,12 +118,18 @@ import * as YK from "./src/yukseklik.js";
 import { dogaYukle, TUR } from "./src/doga.js";
 import { trafikKur } from "./src/trafik.js";
 import { olayKur } from "./src/olay.js";
-import { KOK, ILLER, ilAd, ilBul, CANLI_INDEKS, IBB_CANLI } from "./src/ayarlar.js";
-import { katalog, var_, karoListesi, karoDizini, karoAl, lonlatKaro, onemliYapilar } from "./src/veri.js";
+import { KOK, EK_KOK, HAFIF, ILLER, ilAd, ilBul, CANLI_INDEKS, IBB_CANLI } from "./src/ayarlar.js";
+import { katalog, var_, karoListesi, karoDizini, karoAl, lonlatKaro, onemliYapilar, ekVar, ekDosya } from "./src/veri.js";
+import { oturt, uzakArazi, araziCoz, ZAMAN } from "./src/arazi.js";
+import { kopruKur } from "./src/kopru.js";
 import { katmanlariKur } from "./src/katman.js";
+import { zeminKur, zeminBirak, zeminGoster, sehirAgaclari, etiketKur } from "./src/harita_ek.js";
 const ARAC_YUZ = new Set(["y_ana", "y_ara", "y_toprak"]), YAYA_YUZ = new Set(["y_ana", "y_ara", "y_toprak", "y_kaldirim", "y_yaya", "y_merdiven", "y_meydan"]), ZEM_YUZ = new Set(["zemin"]);
 
 const Q = new URLSearchParams(location.search);
+// Sade paket (<html data-paket="yapi">, Önemli Yapılar Space'i): yalnız bina, IFC, yol ve zemin; öteki katmanların kutusu ve verisi yok
+const SADE = document.documentElement.dataset.paket === "yapi";
+if (SADE) for (const i of document.querySelectorAll("#katman input[data-k]")) if (!["gercek", "bina", "arazi", "zemin", "yol5"].includes(i.dataset.k)) { i.checked = false; i.closest("label").hidden = true; }
 { const p = document.getElementById("panel"), b = document.getElementById("panelDar");
   const dar = v => { p.classList.toggle("dar", v); b.textContent = v ? "▸" : "▾"; };
   dar(Q.get("panel") === "0" || innerWidth < 600); b.onclick = () => dar(!p.classList.contains("dar")); }
@@ -129,7 +139,10 @@ const KATALOG = await katalog();
 const sec = document.getElementById("il");
 for (const s of ILLER) { const o = document.createElement("option"); o.value = s; o.textContent = `${s.slice(0, 2)} ${ilAd(s)}`; sec.appendChild(o); }
 const IL = ilBul(Q.get("il")) || "34_Istanbul";
-sec.value = IL; sec.onchange = () => { location.search = `?il=${sec.value}`; };
+// il değişince konum ve seçim sıfırlanır, diğer ayarlar (katman, kok, panel, saat…) korunur
+const adres = (ek) => { const q = new URLSearchParams(location.search); ["x", "y", "lon", "lat", "bim"].forEach(a => q.delete(a));
+  for (const [a, b] of Object.entries(ek)) q.set(a, b); return "?" + q.toString(); };
+sec.value = IL; sec.onchange = () => { location.search = adres({ il: sec.value }); };
 document.getElementById("bilgi").textContent = `${ilAd(IL)}: karo listesi okunuyor…`;
 const IDX = await karoDizini(IL).catch(e => { document.getElementById("bilgi").textContent = `${ilAd(IL)}: karo listesi okunamadı (${e.message})`; throw e; });
 const T = new Map(IDX.t.map(t => [t[0] + "_" + t[1], t]));
@@ -139,19 +152,22 @@ let M0 = enYogun;
 if (Q.get("x")) M0 = T.get(Q.get("x") + "_" + Q.get("y")) || enYogun;
 else if (Q.get("lon")) { const [x, y] = lonlatKaro(+Q.get("lon"), +Q.get("lat")); let en = 1e18;
   for (const t of IDX.t) { const d = (t[0] - x) ** 2 + (t[1] - y) ** 2; if (d < en) { en = d; M0 = t; } } }
-document.getElementById("merkez").onclick = () => { location.search = `?il=${IL}&x=${enYogun[0]}&y=${enYogun[1]}`; };
+document.getElementById("merkez").onclick = () => { location.search = adres({ il: IL, x: enYogun[0], y: enYogun[1] }); };
 const yukleyici = new GLTFLoader();
 // GLB'yi baytlardan aç; karonun yüksekliği (ve bina sayısı) GLB'nin sahne ekstralarında
 const karoAc = (t, ok, hata) => karoAl(IL, t, V_EK).then(b => yukleyici.parse(b, "", g => {
   const u = g.scene.userData || {}; if (t[4] == null) t[4] = u.origin_elev_m ?? 0; if (t[5] == null) t[5] = u.buildings ?? 0; ok(g); }, hata)).catch(hata);
 // ZIP dizininde kot yok: merkez karo önce açılır, onun kotu sahnenin sıfırı olur
-if (M0[4] == null) await new Promise(ok => karoAc(M0, ok, ok));
+// İçinden ırmak ya da göl geçen karolarda kot -1 yazılı (köşeler gerçek yükseklikte): sıfır, karonun en alçak zemininden alınır
+if (M0[4] == null || M0[4] < 0) { const g = await new Promise(ok => karoAc(M0, ok, () => ok(null))); let en = 1e9;
+  g?.scene.traverse(o => { if (o.isMesh && /^(zemin|su)$/.test(o.material.name)) { o.geometry.computeBoundingBox(); en = Math.min(en, o.geometry.boundingBox.min.y); } });
+  M0 = [...M0]; M0[4] = (M0[4] ?? 0) + (en < 1e9 ? en : 0); }
 
 const R = 6378137, kx = Math.PI / 180 * R * Math.cos(M0[3] * Math.PI / 180), ky = Math.PI / 180 * R;
 const yer = t => new THREE.Vector3((t[2] - M0[2]) * kx, t[4] - M0[4], -(t[3] - M0[3]) * ky);
 
 const r = new THREE.WebGLRenderer({ antialias: true });
-r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight);
+r.setPixelRatio(Math.min(devicePixelRatio, HAFIF ? 1.25 : 2)); r.setSize(innerWidth, innerHeight);
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
 r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
 document.getElementById("sahne").appendChild(r.domElement);
@@ -160,18 +176,19 @@ const kamera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 1, 8000
 kamera.position.set(-380, 330, 420);
 const kontrol = new OrbitControls(kamera, r.domElement); kontrol.maxPolarAngle = 1.48; kontrol.target.set(0, 0, 0); kontrol.update();
 sahne.add(new THREE.HemisphereLight(0xe8f0ff, 0x8a8170, 1.1));
-const gunes = new THREE.DirectionalLight(0xfff1dc, 2.4); gunes.castShadow = true; gunes.shadow.mapSize.set(4096, 4096);
+const gunes = new THREE.DirectionalLight(0xfff1dc, 2.4); gunes.castShadow = true; gunes.shadow.mapSize.set(HAFIF ? 2048 : 4096, HAFIF ? 2048 : 4096);
 Object.assign(gunes.shadow.camera, { left: -700, right: 700, top: 700, bottom: -700, near: 10, far: 3000 }); gunes.shadow.bias = -0.0005;
 sahne.add(gunes, gunes.target);
 const GERCEK = Q.get("gercek") !== "0";
 document.querySelector('#katman input[data-k="gercek"]').checked = GERCEK;
 const comp = GERCEK ? sahneGercekci(r, sahne, kamera, gunes) : null;
 { const sec = document.getElementById("saat"); if (Q.get("saat")) sec.value = Q.get("saat");
-  sec.onchange = () => { if (r.saatAyarla) r.saatAyarla(sec.value); guncelle(); };
+  sec.onchange = () => { if (r.saatAyarla) r.saatAyarla(sec.value); document.body.classList.toggle("gece", sec.value === "gece"); guncelle(); };
+  document.body.classList.toggle("gece", sec.value === "gece");
   if (!GERCEK) document.getElementById("saatK").hidden = true; }
 
 const yuklu = new Map(), bekleyen = new Set();
-const YARICAP = 1500;
+const YARICAP = HAFIF ? 1000 : 1500;
 // Katmanlar: bina karosundaki primitifler malzeme adina gore; gercek yollar ayri GLB (Space: veri/yollar*/<il>/)
 const KAT = Object.fromEntries([...document.querySelectorAll("#katman input[data-k]")].map(i => [i.dataset.k, i.checked]));
 // Bu ilde dosyası olmayan katman: kutu kapanır ve pasifleşir; varsa yerine geçen katman açılır
@@ -181,9 +198,9 @@ function katmanYok(k, yerine) {
   if (!l.querySelector(".yok")) l.insertAdjacentHTML("beforeend", ' <small class="yok">(bu ilde veri yok)</small>');
   if (yerine) { const j = document.querySelector(`#katman input[data-k="${yerine}"]`); j.checked = true; KAT[yerine] = true; }
 }
-const AGAC_VAR = await var_("agac", IL), AG_VAR = await var_("ag", IL);
-if (!AGAC_VAR) katmanYok("agac");
-if (!AG_VAR) { katmanYok("nav"); katmanYok("canli"); katmanYok("arac3b"); }
+// Ağaçlar: Şehir Ağaçları veri seti (81 il, HF), il dosyası ilk açılışta bir kez okunur
+const AGAC_VAR = !SADE, AG_VAR = !SADE && await var_("ag", IL);
+if (!SADE && !AG_VAR) { katmanYok("nav"); katmanYok("canli"); katmanYok("arac3b"); }
 const grup = ad => ad.startsWith("cephe_") || ad.startsWith("cati_") || ad === "enkaz" || ad.startsWith("simge_") ? "bina"
   : ad === "zemin" || ad === "su" ? "arazi" : ad === "yol" || ad === "ana_yol" ? "yol4" : "bina";
 // gerçek yol dosyası olmayan karoda (yol5Yok) karonun kendi yol şeridi gösterilir
@@ -207,17 +224,25 @@ function yolMalzeme(o) {
 // Ayrintili yollar (v6: serit, kaldirim, gecit, isik, durak) uretilmis iller; karo yoksa v5'e duser
 const YOL6 = await var_("yollar6", IL), YOL5 = await var_("yollar", IL);
 const YOL_KARO = { yollar6: YOL6 ? await karoListesi("veri/yollar6", IL) : new Set(), yollar: YOL5 ? await karoListesi("veri/yollar", IL) : new Set() };
-const AGAC_KARO = AGAC_VAR ? await karoListesi("agac", IL) : new Set();
-if (KATALOG && !YOL5 && !YOL6) katmanYok("yol5", "yol4");
+const AGAC_KARO = null;
+// Önce yol/<il>.zip (81 il; src/ayarlar.js EK_KOK); ZIP yoksa Space'teki tek tek dosyalar, o da yoksa karonun eski şeridi
+const YOL_ZIP = await ekVar("yol", IL);
+if (KATALOG && !YOL_ZIP && !YOL5 && !YOL6) katmanYok("yol5", "yol4");
+const KOPRU = YOL_ZIP ? await fetch(`${EK_KOK}/kopru/${IL}.json`).then(r => r.ok ? r.json() : null).then(v => v && kopruKur({ sahne, veri: v, M0, kx, ky, yolMalzeme, yakin: HAFIF ? 1400 : 2300, yk: YK, yuzler: { arac: ARAC_YUZ, yaya: YAYA_YUZ } })).catch(e => (console.warn("köprü", e), null)) : null;
+if (KOPRU) KOPRU.gorunur(!!KAT.yol5);
 function yolYukle(k, t, klasor) {
   if (!KAT.yol5 || (!klasor && (yolYuklu.has(k) || yolBekleyen.has(k)))) return;
+  const ekle = g => {
+    g.scene.position.copy(yer(t)); KOPRU?.ayikla(g.scene); g.scene.traverse(o => { if (o.isMesh) yolMalzeme(o); });
+    sahne.add(g.scene); yolYuklu.set(k, { g: g.scene, t }); yolBekleyen.delete(k); YK.ekle("yolA", k, g.scene, ARAC_YUZ); YK.ekle("yolY", k, g.scene, YAYA_YUZ); };
+  if (YOL_ZIP && !klasor) { const ad = `15_${t[0]}_${t[1]}.glb`;
+    if (!YOL_ZIP.has(`${IL}/${ad}`)) { yolYuklu.set(k, { g: null, t }); return; }  // karoda yol yok
+    yolBekleyen.add(k); ekDosya("yol", IL, ad).then(b => yukleyici.parse(b, "", ekle, () => yolBekleyen.delete(k))).catch(() => { yolBekleyen.delete(k); yol5Yok(k, t); }); return; }
   klasor = klasor || (YOL6 && ekDosyaVar(t, YOL_KARO.yollar6) ? "yollar6" : "yollar");
   if (!ekDosyaVar(t, YOL_KARO[klasor])) return yol5Yok(k, t);
   yolBekleyen.add(k);
   const ad = `${klasor}/${IL}/15_${t[0]}_${t[1]}.glb`;
-  yukleyici.load(`${KOK}/veri/${ad}${V_EK}`, g => {
-    g.scene.position.copy(yer(t)); g.scene.traverse(o => { if (o.isMesh) yolMalzeme(o); });
-    sahne.add(g.scene); yolYuklu.set(k, { g: g.scene, t }); yolBekleyen.delete(k); YK.ekle("yolA", k, g.scene, ARAC_YUZ); YK.ekle("yolY", k, g.scene, YAYA_YUZ); },
+  yukleyici.load(`${KOK}/veri/${ad}${V_EK}`, ekle,
     () => { yolBekleyen.delete(k); if (klasor === "yollar6" && YOL5 && ekDosyaVar(t, YOL_KARO.yollar)) yolYukle(k, t, "yollar"); else yol5Yok(k, t); });
 }
 // Önemli yapılar: iğne (türüne göre renk), tıklayınca bilgi kutusu ve türetilmiş BIM (bim.html)
@@ -330,11 +355,14 @@ window.navBul = () => document.getElementById("navBul").click(); window.navAcik 
 document.querySelectorAll("#katman input[data-k]").forEach(i => i.onchange = () => {
   if (i.dataset.k === "gercek") { const q = new URLSearchParams(location.search); q.set("gercek", i.checked ? "1" : "0"); location.search = q.toString(); return; }
   KAT[i.dataset.k] = i.checked; if (i.dataset.k === "arac3b") { canliSil(); if (KAT.arac3b && !KAT.canli) { KAT.canli = true; document.querySelector('#katman input[data-k="canli"]').checked = true; } }
-  igneGuncelle(); navAc(); canliAc(); agacGorunur(); trafikAc(); olayAc();
-  for (const v of yuklu.values()) gorunur(v.g);
+  igneGuncelle(); navAc(); canliAc(); agacGorunur(); trafikAc(); olayAc(); ETK.gorunur(!!KAT.etiket);
+  if (i.dataset.k === "zemin") for (const v of yuklu.values()) zeminGoster(v.g, !!KAT.zemin);
+  for (const v of yuklu.values()) gorunur(v.g); UZAK?.gorunur(!!KAT.arazi);
+  KOPRU?.gorunur(!!KAT.yol5);
   if (KAT.yol5) for (const [k, v] of yuklu) yolYukle(k, v.t);
   else { for (const [k, v] of yolYuklu) { if (v.g) sahne.remove(v.g); YK.sil(k); } yolYuklu.clear(); }
 });
+let karoGeldi = 0;  // yeni karo gelince iğne ve IFC modelleri zemine yeniden oturur
 function guncelle() {
   const h = kontrol.target, aday = [];
   if (TRF && KAT.trafik) TRF.guncelle(h);
@@ -344,21 +372,27 @@ function guncelle() {
   for (const [, t] of aday.slice(0, 49)) { const k = t[0] + "_" + t[1]; if (yuklu.has(k) || bekleyen.has(k)) continue;
     bekleyen.add(k);
     karoAc(t, g => {
-      g.scene.position.copy(yer(t)); g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (GERCEK) binaGercekci(o); } });
-      gorunur(g.scene); sahne.add(g.scene); yuklu.set(k, { g: g.scene, t }); YK.ekle("zem", k, g.scene, ZEM_YUZ); bekleyen.delete(k); yolYukle(k, t); agacYukle(k, t); bilgi(); }, () => { bekleyen.delete(k); hata++; bilgi(); }); }
-  for (const [k, v] of yuklu) { const p = yer(v.t); if (Math.hypot(p.x - h.x, p.z - h.z) > YARICAP * 1.6) { sahne.remove(v.g);
+      const kp = yer(t); oturt(g.scene, KOPRU && ((x, z, h) => KOPRU.sahteBina(x + kp.x, z + kp.z, h, kp.x, kp.z))); g.scene.position.copy(kp); g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (GERCEK) binaGercekci(o); } });
+      gorunur(g.scene); ZEM(t, g.scene).then(v => v && zeminGoster(g.scene, !!KAT.zemin)); if (!SADE) ETK.yukle(t); sahne.add(g.scene); yuklu.set(k, { g: g.scene, t }); YK.ekle("zem", k, g.scene, ZEM_YUZ); UZAK?.guncelle(kontrol.target, yuklu.keys()); bekleyen.delete(k); yolYukle(k, t); agacYukle(k, t); bilgi(); clearTimeout(karoGeldi); karoGeldi = setTimeout(guncelle, 400); }, () => { bekleyen.delete(k); hata++; bilgi(); }); }
+  for (const [k, v] of yuklu) { const p = yer(v.t); if (Math.hypot(p.x - h.x, p.z - h.z) > YARICAP * 1.6) { sahne.remove(v.g); zeminBirak(v.g); ETK.birak(v.t);
     v.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } }); yuklu.delete(k); YK.sil(k);
     if (agacKaro.delete(k)) agacKirli = true;
     const yv = yolYuklu.get(k); if (yv) { if (yv.g) { sahne.remove(yv.g); yv.g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } yolYuklu.delete(k); } } }
-  gunes.position.set(h.x + GUNES.x, (h.y || 0) + GUNES.y, h.z + GUNES.z); gunes.target.position.copy(h); igneGuncelle(); EK.guncelle(h); }
+  gunes.position.set(h.x + GUNES.x, (h.y || 0) + GUNES.y, h.z + GUNES.z); gunes.target.position.copy(h); igneGuncelle(); if (KAT.yol5) KOPRU?.guncelle(h); EK.guncelle(h); UZAK?.guncelle(h, yuklu.keys()); }
 let hata = 0;
 function bilgi() { let b = 0; for (const v of yuklu.values()) b += v.t[5];
   document.getElementById("bilgi").textContent = hata && !yuklu.size ? `${ilAd(IL)}: karo dosyaları açılamadı (${hata}).`
     : `${ilAd(IL)}: ${IDX.t.length.toLocaleString("tr")} karo · ekranda ${yuklu.size} karo, ${b.toLocaleString("tr")} bina${hata ? ` · ${hata} karo açılamadı` : ""}` +
       (IDX.kaynak === "zip" ? " · karolar il ZIP'inden okunuyor" : ""); }
+// Zemin örtüsü maskesi ve yer/sokak adları (src/harita_ek.js)
+const ZEM = GERCEK ? zeminKur({ KOK, il: IL, M0, kx, ky, V_EK }) : async () => false;
+const ETK = etiketKur({ THREE, KOK, il: IL, M0, kx, ky, kamera, r, sahne, V_EK, kot: (x, z) => YK.kot(x, z, "yolY") ?? YK.kot(x, z, "zem") });
+// Uzak arazi ve deniz: karoların bittiği yerden ufka (zemin/<il>.zip içindeki arazi.bin)
+var UZAK = null;
+if (GERCEK) ekDosya("zemin", IL, "arazi.bin").then(b => { if (!b) return; UZAK = uzakArazi({ sahne, M0, kx, ky, veri: araziCoz(b) }); UZAK.gorunur(!!KAT.arazi); UZAK.guncelle(kontrol.target, yuklu.keys()); window.UZAK = UZAK; }).catch(e => console.warn("uzak arazi", e));
 // Ek katmanlar (katmanlar/<ad>.js, ?katman=geojson): bkz. src/katman.js ve README "Katman ekleme"
 const EK = await katmanlariKur({ THREE, sahne, kamera, kontrol, il: IL, M0, ll2dunya, dunya2ll, Q,
-  kot: (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem"), panel: document.getElementById("katman") });
+  kot: (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem"), zeminKot: (x, z) => YK.kot(x, z, "zem"), panel: document.getElementById("katman") });
 let son = 0; kontrol.addEventListener("change", () => { const n = performance.now(); if (n - son > 400) { son = n; guncelle(); } });
 guncelle();
 addEventListener("resize", () => { kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
@@ -498,11 +532,11 @@ function ajanKonum(a, dt) {
   a.ofs = a.ofs == null ? ofs : a.ofs + (ofs - a.ofs) * Math.min(1, dt * 1.5);
   a.x = p0.x + (p1.x - p0.x) * t + rx * a.ofs; a.z = p0.z + (p1.z - p0.z) * t + rz * a.ofs;
   const yg = p0.y + (p1.y - p0.y) * t; let y, egim = 0;
-  if (a.tur === "arac") { const h = a.uzun * 0.35, ky = (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem");
+  if (a.tur === "arac") { const h = a.uzun * 0.35, ky = (x, z) => YK.kot(x, z, "yolA", a.y ?? null) ?? YK.kot(x, z, "zem");
     y = ky(a.x, a.z); const yo = ky(a.x + a.hx * h, a.z + a.hz_ * h), ya = ky(a.x - a.hx * h, a.z - a.hz_ * h);
     if (yo != null && ya != null) { egim = Math.atan2(yo - ya, 2 * h); if (y == null) y = (yo + ya) / 2; } }
-  else { const y1 = YK.kot(a.x, a.z, "yolY"), y2 = YK.kot(a.x, a.z, "zem"); y = y1 == null ? y2 : y2 == null ? y1 : Math.max(y1, y2); }
-  if (y == null || Math.abs(y - yg) > 15) y = yg;  // yuzey yok (karo yuklenmedi) ya da kopru/alt gecit: dugum kotu
+  else { const y1 = YK.kot(a.x, a.z, "yolY", a.y ?? null), y2 = YK.kot(a.x, a.z, "zem"); y = y1 == null ? y2 : y2 == null ? y1 : Math.max(y1, y2); }
+  if (y == null || (!KOPRU && Math.abs(y - yg) > 15)) y = yg;  // yuzey yok (karo yuklenmedi) ya da kopru/alt gecit: dugum kotu
   const k2 = dt > 0 ? Math.min(1, dt * 8) : 1; a.y = a.y == null || !dt ? y : a.y + (y - a.y) * k2; a.egim = a.egim == null || !dt ? egim : a.egim + (egim - a.egim) * k2;
 }
 // arac takibi: onde ayni yonde giden araca guvenli mesafe (1,4 s + 2 m); kesisen araca sirayla yol ver (kilitlenmeye karsi 3 s sinir)
@@ -557,7 +591,7 @@ let _son = performance.now();
 const agacKaro = new Map(); let agacKirli = false, agacM = null; const AGAC_N = 70000;
 function agacYukle(k, t) {
   if (!KAT.agac || !AGAC_VAR || !ekDosyaVar(t, AGAC_KARO) || agacKaro.has(k)) return; agacKaro.set(k, null);
-  fetch(`${KOK}/agac/${IL}/15_${t[0]}_${t[1]}.json`).then(r => r.ok ? r.json() : []).then(a => { if (agacKaro.has(k)) { agacKaro.set(k, a); agacKirli = true; } }).catch(() => {});
+  sehirAgaclari(IL).then(m => { if (agacKaro.has(k)) { agacKaro.set(k, m.get(k) || []); agacKirli = true; } }).catch(e => console.warn("Şehir Ağaçları", e));
 }
 function agacMesh() {
   const yap = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), gov = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
@@ -601,7 +635,14 @@ function agacKur() {
 const _yukari = new THREE.Vector3(0, 1, 0);
 function agacGorunur() { if (agacM) for (const mm of [...agacM.tac, agacM.govde]) mm.visible = !!KAT.agac; if (DOGA) DOGA.gorunur(!!KAT.agac); if (KAT.agac) for (const [k, v] of yuklu) agacYukle(k, v.t); }
 const cizSahne = () => comp ? comp.render() : r.render(sahne, kamera);
-(function dongu() { requestAnimationFrame(dongu); const n = performance.now(); const dt = Math.min(0.1, (n - _son) / 1000); canliAdim(dt); EK.kare(dt); _son = n; agacKur(); cizSahne(); })();
+// Hafif kipte: en çok 30 kare/sn, 2 sn dokunulmazsa 8 kare/sn (pil); kare süresi uzarsa çözünürlük kademe kademe düşer
+let _dok = performance.now(), _olc = 0, _say = 0; kontrol.addEventListener("change", () => { _dok = performance.now(); });
+function cozunurluk(sure) { _olc += sure; if (++_say < 40) return; const ort = _olc / _say; _olc = _say = 0; const p = r.getPixelRatio();
+  if (ort > 42 && p > 0.65) { const y = Math.max(0.65, p * 0.82); r.setPixelRatio(y); comp?.setPixelRatio(y); } }
+(function dongu() { requestAnimationFrame(dongu); const n = performance.now();
+  if (HAFIF) { const bosta = n - _dok > 2000 && bekleyen.size === 0 && !KAT.canli, g = n - _son; if (g < (bosta ? 120 : 31)) return; if (!bosta && g < 400) cozunurluk(g); } const dt = Math.min(0.1, (n - _son) / 1000); ZAMAN.value = (n / 1000) % 3600;
+  const yn = Math.min(12, Math.max(1, kamera.position.distanceTo(kontrol.target) * 0.012)); if (Math.abs(yn - kamera.near) > 0.15 * kamera.near) { kamera.near = yn; kamera.updateProjectionMatrix(); }  // uzaktan bakışta derinlik titremesin
+  canliAdim(dt); EK.kare(dt); _son = n; agacKur(); cizSahne(); ETK.ciz(innerWidth, innerHeight); })();
 window.canliAdim = canliAdim; window.canli = canli; window.sahne = sahne; window.yolYuklu = yolYuklu;
 // ---- Trafik yoğunluğu (İBB ölçümü; yalnız İstanbul)
 var TRF = null, trfYukleniyor = false;  // var: guncelle() tanımdan önce çağrılıyor

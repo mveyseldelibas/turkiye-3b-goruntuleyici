@@ -60,4 +60,8 @@ GLB ve 3D Tiles çıktısı değişmedi; rüzgâr, taç ve cephe değişiklikler
 OGW'den kod kopyalanmadı; cephe kitaplığı yalnız `?cephe=foto` seçeneğinde, MIT/CC0 (THIRD_PARTY_NOTICES.md). Uydu görüntüsü yok. Yeni gölgelendirici kodlarının hepsi kendi yazımımız.
 
 ## Veri durumu (yol ZIP'leri, HF `mvdelibas/turkiye-3b-yol-zemin`)
-(sonradan doldurulur)
+- Kod yayında: GitHub `main` c6f8777; HF Space'ler `onemli-yapilar-bim` (797511a) ve `turkiye-3b-sehir-demo` (56a809e) güncellendi, canlı sayfalar masaüstü + mobil denetlendi.
+- Sakarya: 491 v6 karosunun hepsi yeniden üretildi, tam paket hazır (4.245 dosya, 277 MB; eski 257 MB, +%7,7); yeni karoda yukarı bakan üçgen %99,97. İzmir paketleniyor. İstanbul'un tam paketi üretilmedi (disk: C boşluğu 2-5 GB), en yoğun 15 karo ölçüldü.
+- **81 il HF yüklemesi YAPILMADI**: toplu yazma otomatik izin denetiminde reddedildi (herkese açık veri setinin 81 dosyasını üzerine yazma). Veri değişene kadar görüntüleyicideki geçici yama eski karolarda çalışır.
+  Onaydan sonra: `python kod/yol_duzelt81.py --yukle --is=0/3` (ve 1/3, 2/3), ardından `python kod/yayin_kontrol.py`; `HF_README.md` (sürüm notu hazır) yüklenir.
+- Ölçüm (ekran görüntüsü, önce → sonra, 6 görünüm ortalaması): doygunluk +%22, kontrast (luma std) +%7, sıcaklık (R-B) +%27, parlaklık -%4.

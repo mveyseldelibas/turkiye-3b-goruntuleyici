@@ -55,6 +55,18 @@ The interface text is in Turkish.
 
 A layer with no data for the open province is greyed out with "(bu ilde veri yok)", "no data in this province".
 
+## Realistic look (in the main viewer, every province)
+
+No walking, drone, avatar or collision mode: the viewer stays a map-style 3D view. The realism items are layer-list boxes, each tied to its project layer,
+and all of them can be switched off: trees swaying in the wind with a strength and direction setting (Şehir Ağaçları), crown shading (Şehir Ağaçları),
+worn-asphalt tone patches and the kerb / traffic-island height fix (Yol Detay), wall plaster stains and rain streaks (3B bina), colour grading and vignette.
+Phone layout (safe areas, `100dvh`, no pinch zoom, "full window" button); the light mode skips colour grading. Status and limits: [GERCEKCI_DURUM.md](GERCEKCI_DURUM.md).
+`?ruzgar=1.5&ruzgaryon=270` sets wind strength (0-2) and the compass direction it comes from; `?grade=0` turns colour grading off.
+
+Optional `?cephe=foto` (off by default) loads wall tiles from the [OpenGeoWorld](https://github.com/perezjoan/opengeoworld) facade library
+(Joan Perez / Urban Geo Analytics, MIT, also usable as CC0). **These tiles are AI-generated images** (Qwen-Image-Edit, Apache-2.0), not photos of real buildings.
+They are fetched at run time from GitHub; nothing is bundled. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Architecture
 
 ```

@@ -13,6 +13,8 @@ import { SU_GLSL, ZAMAN } from "./arazi.js";
 
 // Gün saati: bütün malzemelerin paylaştığı değerler (gece pencere ışığı, cam yansıması)
 export const U = { uIsik: { value: 0 } };
+// Görsel iyileştirme anahtarları (katman listesindeki kutular; 1 açık, 0 kapalı)
+export const GORSEL = { grade: { value: 1 }, kir: { value: 1 } };
 export const GUNES = new THREE.Vector3(-500, 900, 300);  // hedefe göre güneş konumu (gölge kamerası için)
 
 const TL = new THREE.TextureLoader();
@@ -94,6 +96,19 @@ function yolMalzemeleri() {
   for (const [k, m] of Object.entries(YOLM)) if (m) m.name = k;
   YOLM.y_ana.color.setRGB(2.4, 2.32, 2.2);  // doku çok koyu ve gök ışığında maviye kaçıyordu: güneşte ağarmış asfalt
   YOLM.y_ara = YOLM.y_ana;
+  // asfalt aşınması: dünya UV'sinde düşük ve orta frekanslı ton yamaları (yama onarımı, solma) + ince tane; temsilîdir
+  YOLM.y_ana.customProgramCacheKey = () => "asfalt_asinma";
+  YOLM.y_ana.onBeforeCompile = sh => {
+    sh.uniforms.uAs = ASINMA;
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+      uniform float uAs;
+      float hA(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vA(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hA(i), hA(i + vec2(1, 0)), f.x), mix(hA(i + vec2(0, 1)), hA(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+      { vec2 q = vMapUv * 3.0; float a = vA(q * 0.35), b = vA(q * 1.9), c = vA(q * 9.0);
+        diffuseColor.rgb *= mix(1.0, 0.80 + 0.30 * a + 0.12 * (b - 0.5) + 0.08 * (c - 0.5), uAs);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.76, 0.74), smoothstep(0.72, 0.9, vA(q * 0.6 + 7.0)) * uAs); }`); };
   return YOLM;
 }
 function dunyaUV(o, olcek) {
@@ -103,6 +118,7 @@ function dunyaUV(o, olcek) {
     uv[2 * i] = (M[0] * x + M[4] * y + M[8] * z + M[12]) / olcek; uv[2 * i + 1] = (M[2] * x + M[6] * y + M[10] * z + M[14]) / olcek; }
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
+export const ASINMA = { value: 1 };   // 0 = asfalt aşınması kapalı (katman listesi)
 export function yolGercekci(o) {
   const M = yolMalzemeleri(), ad = o.material?.name; o.receiveShadow = true;
   if (!M[ad]) return false;
@@ -163,6 +179,9 @@ function cepheDoku(k) {
 // Sahte oda: pencere modülü x kat hücresinde kutu; bakış ışını yüzey türevlerinden cephe eksenine çevrilir (dünya ölçüsü)
 const ODA_GLSL = `
 float h1(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h1(i), h1(i + vec3(1, 0, 0)), f.x), mix(h1(i + vec3(0, 1, 0)), h1(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h1(i + vec3(0, 0, 1)), h1(i + vec3(1, 0, 1)), f.x), mix(h1(i + vec3(0, 1, 1)), h1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 vec3 odaRenk(vec3 wp, vec2 uv) {
   vec3 dp1 = dFdx(wp), dp2 = dFdy(wp); vec2 du1 = dFdx(uv), du2 = dFdy(uv);
   float det = du1.x * du2.y - du1.y * du2.x; if (abs(det) < 1e-9) return vec3(0.0);
@@ -194,10 +213,10 @@ function binaMalzemeleri() {
     const [gx0, gx1, gy0, gy1] = CEPHE[k], yuz = k !== "dukkan";
     m.customProgramCacheKey = () => `cephe2_${k}`;
     m.onBeforeCompile = sh => {
-      sh.uniforms.uIsik = U.uIsik;
+      sh.uniforms.uIsik = U.uIsik; sh.uniforms.uKir = GORSEL.kir;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; attribute float aKat; varying float vKatTop;")
         .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vKatTop = aKat;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying float vKatTop; uniform float uIsik;\n" + ODA_GLSL)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying float vKatTop; uniform float uIsik, uKir;\n" + ODA_GLSL)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.05 + 0.05 * camH, camK);")
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, camK);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -225,6 +244,11 @@ function binaMalzemeleri() {
           totalEmissiveRadiance += ic * (${k === "dukkan" ? "1.6" : "1.0"}) * (1.0 - 0.5 * uIsik) + uIsik * yan * vec3(1.0, 0.64, 0.32) * (0.4 + ic.r * 1.0);
         } else {
           diffuseColor.rgb *= 1.0 - 0.18 * smoothstep(${k === "dukkan" ? "0.0" : "1.2"}, 0.0, kat);
+          // sıva çeşitliliği (leke) + pencere altı yağmur izi + zemine doğru kirlenme: desen tekrarını kırar; temsilîdir
+          float leke = vn3(vWP * vec3(0.30, 0.55, 0.30)) * 0.6 + vn3(vWP * 1.7) * 0.4;
+          float alt = smoothstep(${gy0.toFixed(3)} + 0.04, 0.0, f.y) * step(${gx0.toFixed(3)} - 0.04, f.x) * step(f.x, ${gx1.toFixed(3)} + 0.04);
+          float iz = smoothstep(0.45, 0.9, vn3(vec3(vMapUv.x * 11.0, floor(vMapUv.y), vWP.x * 0.0 + dot(vWP.xz, vec2(0.01)))));
+          diffuseColor.rgb *= mix(1.0, (0.90 + 0.20 * leke) * (1.0 - 0.22 * alt * iz), uKir);
         } }`); }; }
   // çatı: dokunun kendi kızıl rengi büyük ölçüde griye çekilir, ton binaya göre köşe renginden gelir (catiRenk)
   BINAM.cati_egik = Object.assign(pbr("RoofingTiles006", { renk: 0xffffff, ns: 1.2 }), { name: "cati_egik", side: THREE.DoubleSide, flatShading: true, vertexColors: true });
@@ -420,6 +444,20 @@ export function sahneGercekci(r, sahne, kamera, gunes) {
     fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); if (!(abs(c.r) < 1e20 && abs(c.g) < 1e20 && abs(c.b) < 1e20)) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = vec4(min(c.rgb, vec3(64.0)), c.a); }" }));
   const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.3, 0.4, 0.95); comp.addPass(bloom);
   comp.addPass(new OutputPass());
+  // renk derecelendirme + yumuşak vinyet (ekran uzayı, tonlamadan sonra): S eğrisi, gölgede serin / ışıkta sıcak ton, doygunluk. HAFIF kipte yok.
+  let gradePass = null;
+  if (!HAFIF && new URLSearchParams(location.search).get("grade") !== "0") {
+    gradePass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uG: GORSEL.grade, uEn: { value: innerWidth / innerHeight } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uG, uEn; varying vec2 vUv;
+        void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          vec3 s = c * c * (3.0 - 2.0 * c); vec3 g = mix(c, s, 0.30);
+          g *= mix(vec3(0.965, 0.995, 1.04), vec3(1.035, 1.0, 0.955), smoothstep(0.22, 0.78, l));
+          float l2 = dot(g, vec3(0.2126, 0.7152, 0.0722)); g = mix(vec3(l2), g, 1.10);
+          vec2 q = (vUv - 0.5) * vec2(uEn, 1.0); g *= 1.0 - 0.26 * smoothstep(0.42, 1.05, length(q));
+          gl_FragColor = vec4(mix(c, clamp(g, 0.0, 1.0), uG), t.a); }` });
+    comp.addPass(gradePass);
+  }
   // ---- gün saati (temsilî ışık; gerçek zaman/hava değil)
   const hemi = []; sahne.traverse(o => { if (o.isHemisphereLight) hemi.push(o); });
   const SAAT = {
@@ -438,6 +476,20 @@ export function sahneGercekci(r, sahne, kamera, gunes) {
     sahne.fog.color.set(S.sis); r.toneMappingExposure = S.pz; for (const h of hemi) h.intensity = S.hem; U.uIsik.value = S.isik; bloom.strength = S.bl;
     yolMalzemeleri().y_isik.emissiveIntensity = S.isik * 4; };
   r.saatAyarla(new URLSearchParams(location.search).get("saat") || "ikindi");
-  addEventListener("resize", () => { comp.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth / 2, innerHeight / 2); });
+  addEventListener("resize", () => { comp.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth / 2, innerHeight / 2); if (gradePass) gradePass.uniforms.uEn.value = innerWidth / innerHeight; });
   return comp;
+}
+
+// ---- Seçenek: fotoğraf cephe dokusu (?cephe=foto). OpenGeoWorld cephe kitaplığı (MIT, isteğe bağlı CC0; Qwen-Image-Edit ile üretilmiş,
+// yani YAPAY ZEKÂ ÜRETİMİ doku; gerçek bina fotoğrafı değil). Çalışma anında GitHub'dan okunur, depoda dosya yok. Varsayılan KAPALI.
+// Bu kipte pencere içi "sahte oda" ve gece pencere ışığı yoktur: doku kendi penceresini taşır.
+export async function cepheFoto() {
+  const T = "https://raw.githubusercontent.com/perezjoan/opengeoworld/main/apps/web/assets/facades/";
+  const SEC = { apartman: "render-mena-3b.jpg", site: "modern-1.jpg", mustakil: "house-render-mena-1a.jpg", kamu: "stone-mena-1a.jpg", sanayi: "industrial-2.jpg", dukkan: "shop-mena-1a.jpg" };
+  const M = binaMalzemeleri(), L = new THREE.TextureLoader(); L.setCrossOrigin("anonymous");
+  await Promise.all(Object.entries(SEC).map(([k, f]) => new Promise(ok => L.load(T + f, t => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO;
+    const m = M[`cephe_${k}`]; m.map = t; m.normalMap = null; m.roughnessMap = null; m.roughness = 0.92;
+    m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => `cephefoto_${k}`; m.needsUpdate = true; ok();
+  }, undefined, () => { console.warn("cephe foto yüklenemedi", f); ok(); }))));
 }

@@ -2,7 +2,10 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#cfdceb">
 <title>Türkiye 3B Görüntüleyici</title>
 <style>
   :root { --bg: #cfdceb; --panel: rgba(255,255,255,.92); --ink: #1d2733; --muted: #5b6673; }
@@ -42,10 +45,21 @@
           background: rgba(255,255,255,.75); padding: 3px 6px; border-radius: 6px; }
   html[data-paket] .tam { display: none; }
   #katman label[hidden], #katman div[hidden] { display: none !important; }
+  /* ---- telefon: safe-area, 100dvh, iki parmak yakınlaştırma yok, tam pencere */
+  html, body { height: 100dvh; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+  #sahne { height: 100dvh; } #sahne canvas { display: block; touch-action: none; }
+  #panel { top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-height: calc(100dvh - 24px); overflow: auto; }
+  #kutu { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
+  #atif { bottom: calc(6px + env(safe-area-inset-bottom)); right: calc(8px + env(safe-area-inset-right)); }
+  body.tam-pencere #panel, body.tam-pencere #canliNot { display: none; }
+  #tamPencere { position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(46px + env(safe-area-inset-bottom)); z-index: 4; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px;
+    background: rgba(255,255,255,.92); box-shadow: 0 2px 10px rgba(0,0,0,.2); font-weight: 600; }
+  @media (max-width: 700px) { #atif { font-size: 9px; line-height: 1.25; max-width: calc(100vw - 12px); opacity: .88; } }
 </style>
 </head>
 <body>
 <div id="sahne"></div>
+<button id="tamPencere" type="button">Tam pencere</button>
 <div id="panel">
   <h1>Türkiye 3B Görüntüleyici <button id="panelDar" title="Paneli daralt / genişlet" aria-label="Paneli daralt">▾</button></h1>
   <select id="il"></select><button id="merkez">En yoğun karo</button>
@@ -54,12 +68,22 @@
     <option value="batim">Gün batımı</option><option value="gece">Gece</option></select> <small>(temsilî)</small></label>
   <fieldset id="katman"><legend>Katmanlar</legend>
     <label><input type="checkbox" data-k="gercek" checked> Gerçekçi görünüm (doku, gökyüzü ışığı, gölge)</label>
+    <label><input type="checkbox" data-k="grade" checked style="margin-left:18px"> Renk derecelendirme ve vinyet</label>
     <label><input type="checkbox" data-k="bina" checked> Binalar</label>
+    <label><input type="checkbox" data-k="kir" checked style="margin-left:18px"> Cephe: sıva lekesi ve yağmur izi (3B bina)</label>
     <label><input type="checkbox" data-k="arazi" checked> Arazi ve su</label>
     <label><input type="checkbox" data-k="zemin" checked> Zemin örtüsü: park, orman, otopark, meydan… (OSM)</label>
     <label><input type="checkbox" data-k="etiket" checked> Yer ve sokak adları (OSM)</label>
     <label><input type="checkbox" data-k="agac" checked> Ağaçlar (Şehir Ağaçları: 1 m kanopi modelinden çıkarım; tür doğrulanmamış)</label>
+    <label><input type="checkbox" data-k="ruzgar" checked style="margin-left:18px"> Ağaçlarda rüzgâr sallanması (Şehir Ağaçları katmanı)</label>
+    <label><input type="checkbox" data-k="tacgolge" checked style="margin-left:18px"> Taç gölgelemesi: alt iç gölge, tepe ışığı (Şehir Ağaçları)</label>
+    <div id="ruzgarAyar" style="margin:2px 0 4px 36px;font-size:11px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span>şiddet</span><input type="range" id="ruzgarSid" min="0" max="2" step="0.1" value="1" style="width:70px">
+      <span>gelen yön</span><select id="ruzgarYon" style="font-size:11px"><option value="0">K</option><option value="45">KD</option><option value="90">D</option><option value="135">GD</option><option value="180">G</option><option value="225">GB</option><option value="270">B</option><option value="315" selected>KB</option></select>
+    </div>
     <label><input type="checkbox" data-k="yol5" checked> Yollar (gerçek: genişlik, kaldırım, yaya, meydan)</label>
+    <label><input type="checkbox" data-k="asinma" checked style="margin-left:18px"> Asfalt aşınması: ton yamaları (Yol Detay)</label>
+    <label><input type="checkbox" data-k="bordurduz" checked style="margin-left:18px"> Kaldırım ve ada köşesi düzeltmesi (Yol Detay)</label>
     <label><input type="checkbox" data-k="yol4"> Yollar (eski şerit)</label>
     <label><input type="checkbox" data-k="onemli" checked> Önemli yapılar (iğneye tıkla: detay, IFC modeli)</label>
     <label><input type="checkbox" data-k="nav"> Navigasyon</label>
@@ -112,7 +136,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { sahneGercekci, yolGercekci, binaGercekci, GUNES } from "./src/gercekci.js";
+import { sahneGercekci, yolGercekci, binaGercekci, GUNES, cepheFoto, ASINMA, GORSEL } from "./src/gercekci.js";
+import { RZ, RK, RS, TG, ruzgarUygula, ruzgarYonu } from "./src/ruzgar.js";
 import { aracModelleri, yayaModeli, TEN, GIYSI } from "./src/arac.js";
 import * as YK from "./src/yukseklik.js";
 import { dogaYukle, TUR } from "./src/doga.js";
@@ -129,7 +154,8 @@ const ARAC_YUZ = new Set(["y_ana", "y_ara", "y_toprak"]), YAYA_YUZ = new Set(["y
 const Q = new URLSearchParams(location.search);
 // Sade paket (<html data-paket="yapi">, Önemli Yapılar Space'i): yalnız bina, IFC, yol ve zemin; öteki katmanların kutusu ve verisi yok
 const SADE = document.documentElement.dataset.paket === "yapi";
-if (SADE) for (const i of document.querySelectorAll("#katman input[data-k]")) if (!["gercek", "bina", "arazi", "zemin", "yol5"].includes(i.dataset.k)) { i.checked = false; i.closest("label").hidden = true; }
+if (SADE) document.getElementById("ruzgarAyar").hidden = true;
+if (SADE) for (const i of document.querySelectorAll("#katman input[data-k]")) if (!["gercek", "bina", "arazi", "zemin", "yol5", "asinma", "bordurduz", "kir", "grade"].includes(i.dataset.k)) { i.checked = false; i.closest("label").hidden = true; }
 { const p = document.getElementById("panel"), b = document.getElementById("panelDar");
   const dar = v => { p.classList.toggle("dar", v); b.textContent = v ? "▸" : "▾"; };
   dar(Q.get("panel") === "0" || innerWidth < 600); b.onclick = () => dar(!p.classList.contains("dar")); }
@@ -191,6 +217,7 @@ const yuklu = new Map(), bekleyen = new Set();
 const YARICAP = HAFIF ? 1000 : 1500;
 // Katmanlar: bina karosundaki primitifler malzeme adina gore; gercek yollar ayri GLB (Space: veri/yollar*/<il>/)
 const KAT = Object.fromEntries([...document.querySelectorAll("#katman input[data-k]")].map(i => [i.dataset.k, i.checked]));
+if (HAFIF) { const k_ = document.querySelector('#katman input[data-k="kir"]'); if (k_) { k_.checked = false; KAT.kir = false; } const g_ = document.querySelector('#katman input[data-k="grade"]'); if (g_) { g_.checked = false; g_.disabled = true; KAT.grade = false; g_.closest("label").append(" (hafif kipte kapalı)"); } }   // telefonda hafif kip: cephe lekesi varsayılan kapalı, renk derecelendirme geçişi yok
 // Bu ilde dosyası olmayan katman: kutu kapanır ve pasifleşir; varsa yerine geçen katman açılır
 function katmanYok(k, yerine) {
   const i = document.querySelector(`#katman input[data-k="${k}"]`); if (!i) return;
@@ -230,11 +257,23 @@ const YOL_ZIP = await ekVar("yol", IL);
 if (KATALOG && !YOL_ZIP && !YOL5 && !YOL6) katmanYok("yol5", "yol4");
 const KOPRU = YOL_ZIP ? await fetch(`${EK_KOK}/kopru/${IL}.json`).then(r => r.ok ? r.json() : null).then(v => v && kopruKur({ sahne, veri: v, M0, kx, ky, yolMalzeme, yakin: HAFIF ? 1400 : 2300, yk: YK, yuzler: { arac: ARAC_YUZ, yaya: YAYA_YUZ } })).catch(e => (console.warn("köprü", e), null)) : null;
 if (KOPRU) KOPRU.gorunur(!!KAT.yol5);
+// Trafik adası (y_ada) ve kaldırım (y_kaldirim) yelpaze üçgenlerinin uzak köşesi DEM kotunda kalıp yüzeyden 0,3-2 m sapıyor ("diken"):
+// köşeleri yol (yoksa zemin) yüzeyinin 10-14 cm üstüne oturt. Yalnız görüntüleyici tarafı; veri dosyasına dokunulmaz. Onay kutusuyla geri alınır.
+function bordurUygula(grup, ac) {
+  if (grup.userData?.kaldirim_kot >= 2) return;   // 20.12: veri üretiminde düzeltilmiş karo (köşe kotu yüzeye oturur, ince üçgen yok): yama gerekmez
+  grup.traverse(o => { const ad = o.material?.name; if (!o.isMesh || (ad !== "y_ada" && ad !== "y_kaldirim")) return; const p = o.geometry.attributes.position; if (!p) return;
+    const u = o.geometry.userData; u.y0 ??= Float32Array.from(p.array);
+    if (ac && !u.y1) { const y1 = Float32Array.from(p.array); o.updateWorldMatrix(true, false); const E = o.matrixWorld.elements, ek = ad === "y_ada" ? 0.1 : 0.14;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), wx = E[0] * x + E[4] * y + E[8] * z + E[12], wy = E[1] * x + E[5] * y + E[9] * z + E[13], wz = E[2] * x + E[6] * y + E[10] * z + E[14];
+        const g = YK.kot(wx, wz, "yolA") ?? YK.kot(wx, wz, "zem"); if (g != null && (wy - g > 0.3 || wy - g < -0.35)) y1[3 * i + 1] = y + (g + ek - wy) / (E[5] || 1); }
+      u.y1 = y1; }
+    p.array.set(ac ? u.y1 : u.y0); p.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere(); }); }
+function bordurTumu() { for (const v of yolYuklu.values()) if (v.g) bordurUygula(v.g, !!KAT.bordurduz); const uz = sahne.getObjectByName("uzak"); if (uz) uz.position.y = KAT.bordurduz ? -0.5 : 0; }
 function yolYukle(k, t, klasor) {
   if (!KAT.yol5 || (!klasor && (yolYuklu.has(k) || yolBekleyen.has(k)))) return;
   const ekle = g => {
     g.scene.position.copy(yer(t)); KOPRU?.ayikla(g.scene); g.scene.traverse(o => { if (o.isMesh) yolMalzeme(o); });
-    sahne.add(g.scene); yolYuklu.set(k, { g: g.scene, t }); yolBekleyen.delete(k); YK.ekle("yolA", k, g.scene, ARAC_YUZ); YK.ekle("yolY", k, g.scene, YAYA_YUZ); };
+    sahne.add(g.scene); yolYuklu.set(k, { g: g.scene, t }); yolBekleyen.delete(k); YK.ekle("yolA", k, g.scene, ARAC_YUZ); YK.ekle("yolY", k, g.scene, YAYA_YUZ); if (KAT.bordurduz) setTimeout(() => { if (yolYuklu.get(k)?.g === g.scene) bordurUygula(g.scene, true); }, 3000); };
   if (YOL_ZIP && !klasor) { const ad = `15_${t[0]}_${t[1]}.glb`;
     if (!YOL_ZIP.has(`${IL}/${ad}`)) { yolYuklu.set(k, { g: null, t }); return; }  // karoda yol yok
     yolBekleyen.add(k); ekDosya("yol", IL, ad).then(b => yukleyici.parse(b, "", ekle, () => yolBekleyen.delete(k))).catch(() => { yolBekleyen.delete(k); yol5Yok(k, t); }); return; }
@@ -352,11 +391,15 @@ window.navNok = navNok;
 window.navIsaret = (ad, lon, lat) => { const p = ll2dunya(lon, lat, 0); const rc = new THREE.Raycaster(new THREE.Vector3(p.x, 4000, p.z), new THREE.Vector3(0, -1, 0));
   const v = rc.intersectObjects([...yuklu.values()].map(v => v.g), true)[0]; isaret(ad, v ? v.point : p, ad === "bas" ? 0x18a558 : 0xd23c3c); };
 window.navBul = () => document.getElementById("navBul").click(); window.navAcik = () => navHazir;
+{ const rs = document.getElementById("ruzgarSid"), ry = document.getElementById("ruzgarYon"), q_ = new URLSearchParams(location.search);
+  if (q_.get("ruzgar")) rs.value = Math.min(2, Math.max(0, +q_.get("ruzgar") || 0)); if (q_.get("ruzgaryon")) ry.value = q_.get("ruzgaryon");   // ?ruzgar=1.5&ruzgaryon=270 (video ve denemeler için)
+  const uy = () => { RS.value = +rs.value; ruzgarYonu(+ry.value); }; rs.oninput = ry.onchange = uy; uy(); }
 document.querySelectorAll("#katman input[data-k]").forEach(i => i.onchange = () => {
   if (i.dataset.k === "gercek") { const q = new URLSearchParams(location.search); q.set("gercek", i.checked ? "1" : "0"); location.search = q.toString(); return; }
   KAT[i.dataset.k] = i.checked; if (i.dataset.k === "arac3b") { canliSil(); if (KAT.arac3b && !KAT.canli) { KAT.canli = true; document.querySelector('#katman input[data-k="canli"]').checked = true; } }
   igneGuncelle(); navAc(); canliAc(); agacGorunur(); trafikAc(); olayAc(); ETK.gorunur(!!KAT.etiket);
   if (i.dataset.k === "zemin") for (const v of yuklu.values()) zeminGoster(v.g, !!KAT.zemin);
+  if (i.dataset.k === "bordurduz") bordurTumu();
   for (const v of yuklu.values()) gorunur(v.g); UZAK?.gorunur(!!KAT.arazi);
   KOPRU?.gorunur(!!KAT.yol5);
   if (KAT.yol5) for (const [k, v] of yuklu) yolYukle(k, v.t);
@@ -389,10 +432,18 @@ const ZEM = GERCEK ? zeminKur({ KOK, il: IL, M0, kx, ky, V_EK }) : async () => f
 const ETK = etiketKur({ THREE, KOK, il: IL, M0, kx, ky, kamera, r, sahne, V_EK, kot: (x, z) => YK.kot(x, z, "yolY") ?? YK.kot(x, z, "zem") });
 // Uzak arazi ve deniz: karoların bittiği yerden ufka (zemin/<il>.zip içindeki arazi.bin)
 var UZAK = null;
-if (GERCEK) ekDosya("zemin", IL, "arazi.bin").then(b => { if (!b) return; UZAK = uzakArazi({ sahne, M0, kx, ky, veri: araziCoz(b) }); UZAK.gorunur(!!KAT.arazi); UZAK.guncelle(kontrol.target, yuklu.keys()); window.UZAK = UZAK; }).catch(e => console.warn("uzak arazi", e));
+if (GERCEK) ekDosya("zemin", IL, "arazi.bin").then(b => { if (!b) return; UZAK = uzakArazi({ sahne, M0, kx, ky, veri: araziCoz(b) }); { const uz = sahne.getObjectByName("uzak"); if (uz && KAT.bordurduz) uz.position.y = -0.5; } UZAK.gorunur(!!KAT.arazi); UZAK.guncelle(kontrol.target, yuklu.keys()); window.UZAK = UZAK; }).catch(e => console.warn("uzak arazi", e));
 // Ek katmanlar (katmanlar/<ad>.js, ?katman=geojson): bkz. src/katman.js ve README "Katman ekleme"
 const EK = await katmanlariKur({ THREE, sahne, kamera, kontrol, il: IL, M0, ll2dunya, dunya2ll, Q,
   kot: (x, z) => YK.kot(x, z, "yolA") ?? YK.kot(x, z, "zem"), zeminKot: (x, z) => YK.kot(x, z, "zem"), panel: document.getElementById("katman") });
+// Seçenek: fotoğraf cephe dokusu (yapay zekâ üretimi, OpenGeoWorld kitaplığı); VARSAYILAN KAPALI
+if (Q.get("cephe") === "foto") cepheFoto().catch(e => console.warn("cephe foto", e));
+// Tam pencere (iPhone Safari'de tam ekran API'si yok: yalnız arayüzü gizler) ve iki parmak yakınlaştırma engeli
+document.getElementById("tamPencere").onclick = () => { const d = document.documentElement;
+  if (!d.requestFullscreen) { document.body.classList.toggle("tam-pencere"); return; }
+  if (document.fullscreenElement) document.exitFullscreen(); else d.requestFullscreen().catch(() => document.body.classList.toggle("tam-pencere")); };
+document.addEventListener("fullscreenchange", () => document.body.classList.toggle("tam-pencere", !!document.fullscreenElement));
+for (const o of ["gesturestart", "gesturechange"]) document.addEventListener(o, e => e.preventDefault());
 let son = 0; kontrol.addEventListener("change", () => { const n = performance.now(); if (n - son > 400) { son = n; guncelle(); } });
 guncelle();
 addEventListener("resize", () => { kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); r.setSize(innerWidth, innerHeight); });
@@ -588,7 +639,7 @@ function canliAdim(dt) {
 const _v2 = new THREE.Vector3(), _q2 = new THREE.Quaternion(), _c = new THREE.Color();
 let _son = performance.now();
 // ---- Agaclar: atlas agac noktalari (Meta/WRI 1 m kanopi yuksekligi; tac bicimi/tur DOGRULANMAMIS model)
-const agacKaro = new Map(); let agacKirli = false, agacM = null; const AGAC_N = 70000;
+const agacKaro = new Map(); let agacKirli = false, agacM = null; const AGAC_N = HAFIF ? 25000 : 70000;
 function agacYukle(k, t) {
   if (!KAT.agac || !AGAC_VAR || !ekDosyaVar(t, AGAC_KARO) || agacKaro.has(k)) return; agacKaro.set(k, null);
   sehirAgaclari(IL).then(m => { if (agacKaro.has(k)) { agacKaro.set(k, m.get(k) || []); agacKirli = true; } }).catch(e => console.warn("Şehir Ağaçları", e));
@@ -606,11 +657,12 @@ function agacMesh() {
   const c = new THREE.Color();
   agacM.tac.forEach((m, b) => { const igne = b === 2 || b === 3;
     for (let i = 0; i < AGAC_N; i++) m.setColorAt(i, c.setHSL(igne ? 0.33 + Math.random() * 0.03 : 0.22 + Math.random() * 0.07, igne ? 0.38 : 0.42 + Math.random() * 0.18, igne ? 0.09 + Math.random() * 0.04 : 0.12 + Math.random() * 0.07)); });
+  const _tb = [2.2, 2.2, 0.8, 0.8, 2.2]; agacM.tac.forEach((m, b) => { if (b > 0 && m.material === agacM.tac[0].material) m.material = m.material.clone(); ruzgarUygula(m.material, { taban: _tb[b], yaprak: true }); }); ruzgarUygula(agacM.govde.material, { taban: 0 });
   for (const m of [...agacM.tac, agacM.govde]) { m.count = 0; m.castShadow = false; m.receiveShadow = true; /* uzak ağaç gölgesi kapalı: 70 bin örnek gölge geçişini bozuyordu (siyah duvar) */ m.frustumCulled = false; sahne.add(m); }
 }
 // yakın ağaçlar: CC0 glTF modelleri (doga.js); kamera hedefi 60 m kayınca yeniden dağıtılır
 let DOGA = null; const YAKIN = 200, _lod = new THREE.Vector3(1e9, 0, 0);
-if (GERCEK && AGAC_VAR && Q.get("doga") !== "0") dogaYukle(sahne, 900, `${KOK}/doga/`).then(d => { DOGA = d; d.gorunur(!!KAT.agac); agacKirli = true; }).catch(e => console.warn("doga", e));
+if (GERCEK && AGAC_VAR && Q.get("doga") !== "0") dogaYukle(sahne, 900, `${KOK}/doga/`).then(d => { DOGA = d; for (const md of Object.values(d.modeller)) for (const pp of md.parcalar) ruzgarUygula(pp.material, { yaprak: /Leaves|Leaf|Flowers/i.test(pp.material.name) }); d.gorunur(!!KAT.agac); agacKirli = true; }).catch(e => console.warn("doga", e));
 function agacKur() {
   if (DOGA && Math.hypot(kontrol.target.x - _lod.x, kontrol.target.z - _lod.z) > 60) { _lod.copy(kontrol.target); agacKirli = true; }
   if (!agacKirli) return; agacKirli = false; if (!agacM) agacMesh();
@@ -640,7 +692,7 @@ let _dok = performance.now(), _olc = 0, _say = 0; kontrol.addEventListener("chan
 function cozunurluk(sure) { _olc += sure; if (++_say < 40) return; const ort = _olc / _say; _olc = _say = 0; const p = r.getPixelRatio();
   if (ort > 42 && p > 0.65) { const y = Math.max(0.65, p * 0.82); r.setPixelRatio(y); comp?.setPixelRatio(y); } }
 (function dongu() { requestAnimationFrame(dongu); const n = performance.now();
-  if (HAFIF) { const bosta = n - _dok > 2000 && bekleyen.size === 0 && !KAT.canli, g = n - _son; if (g < (bosta ? 120 : 31)) return; if (!bosta && g < 400) cozunurluk(g); } const dt = Math.min(0.1, (n - _son) / 1000); ZAMAN.value = (n / 1000) % 3600;
+  if (HAFIF) { const bosta = n - _dok > 2000 && bekleyen.size === 0 && !KAT.canli, g = n - _son; if (g < (bosta ? 120 : 31)) return; if (!bosta && g < 400) cozunurluk(g); } const dt = Math.min(0.1, (n - _son) / 1000); ZAMAN.value = (n / 1000) % 3600; RZ.value = window.RZ_SABIT ?? (n / 1000) % 3600;  /* RZ_SABIT: video kaydında zamanı kareye sabitler */ RK.value = KAT.ruzgar && KAT.agac ? 1 : 0; ASINMA.value = KAT.asinma ? 1 : 0; TG.value = KAT.tacgolge ? 1 : 0; GORSEL.kir.value = KAT.kir ? 1 : 0; GORSEL.grade.value = KAT.grade ? 1 : 0;
   const yn = Math.min(12, Math.max(1, kamera.position.distanceTo(kontrol.target) * 0.012)); if (Math.abs(yn - kamera.near) > 0.15 * kamera.near) { kamera.near = yn; kamera.updateProjectionMatrix(); }  // uzaktan bakışta derinlik titremesin
   canliAdim(dt); EK.kare(dt); _son = n; agacKur(); cizSahne(); ETK.ciz(innerWidth, innerHeight); })();
 window.canliAdim = canliAdim; window.canli = canli; window.sahne = sahne; window.yolYuklu = yolYuklu;

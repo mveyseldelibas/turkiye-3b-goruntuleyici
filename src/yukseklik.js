@@ -1,9 +1,9 @@
 // Yuzey yukseklik dizini: yuklenen karolarin (yol, kaldirim, zemin) ucgenlerinden xz izgarasi (CSR). Arac ve yayalar
 // yol agi dugum kotu yerine cizilen yuzeye oturur (dugum kotu DEM'den kaba; yuzeyden +-5 m sapabiliyordu).
 const C = 4;  // hucre (m)
-const dizinler = { yolA: new Map(), yolY: new Map(), zem: new Map() };  // tur -> anahtar -> [{x0,z0,nx,nz,bas,ucg,P,I}]
+const dizinler = { yolA: new Map(), yolY: new Map(), zem: new Map(), bina: new Map() };  // tur -> anahtar -> [{x0,z0,nx,nz,bas,ucg,P,I}]
 
-function kur(o, adlar) {
+function kur(o, adlar, maxH = 400) {
   const g = o.geometry, pos = g.attributes.position; if (!pos) return null;
   o.updateWorldMatrix(true, false); const M = o.matrixWorld.elements, n = pos.count, P = new Float32Array(n * 3);
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -16,14 +16,14 @@ function kur(o, adlar) {
   const gez = (f) => { for (let k = 0; k < t; k++) { const a = ix(3 * k), b = ix(3 * k + 1), c = ix(3 * k + 2);
     const ax = P[3 * a], bx = P[3 * b], cx = P[3 * c], az = P[3 * a + 2], bz = P[3 * b + 2], cz = P[3 * c + 2];
     const i0 = ((Math.min(ax, bx, cx) - x0) / C) | 0, i1 = ((Math.max(ax, bx, cx) - x0) / C) | 0, j0 = ((Math.min(az, bz, cz) - z0) / C) | 0, j1 = ((Math.max(az, bz, cz) - z0) / C) | 0;
-    if ((i1 - i0 + 1) * (j1 - j0 + 1) > 400) continue;  // dik yuz / dev ucgen (bordur, duvar) atla
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > maxH) continue;  // dik yuz / dev ucgen (bordur, duvar) atla
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) f(j * nx + i, k); } };
   gez(h => say[h + 1]++); for (let h = 0; h < nx * nz; h++) say[h + 1] += say[h];
   const ucg = new Int32Array(say[nx * nz]), dol = say.slice(0, nx * nz); gez((h, k) => { ucg[dol[h]++] = k; });
   return { x0, z0, nx, nz, bas: say, ucg, P, I };
 }
-export function ekle(tur, anahtar, grup, adlar) {
-  const L = []; grup.traverse(o => { if (o.isMesh && !o.isInstancedMesh && adlar.has(o.material?.name)) { const d = kur(o, adlar); if (d) L.push(d); } });
+export function ekle(tur, anahtar, grup, adlar, maxH) {
+  const L = []; grup.traverse(o => { if (o.isMesh && !o.isInstancedMesh && adlar.has(o.material?.name)) { const d = kur(o, adlar, maxH); if (d) L.push(d); } });
   if (L.length) dizinler[tur].set(anahtar, L); else dizinler[tur].delete(anahtar);
 }
 export function sil(anahtar) { for (const m of Object.values(dizinler)) m.delete(anahtar); }
